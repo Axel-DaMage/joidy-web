@@ -133,7 +133,8 @@
     "copied": "Copied!"
   },
   "install": {
-    "detected": "Detected for your system"
+    "detected": "Detected for your system",
+    "download": "Download"
   },
   "notFound": {
     "title": "Page not found",

@@ -3,34 +3,69 @@
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/i18n";
 
-const installMethods = [
+const RELEASES_URL = "https://github.com/Axel-DaMage/joidy/releases";
+
+type InstallMethod = {
+  id: string;
+  label: string;
+  // "command" shows a copyable shell command; "download" links to the
+  // release asset for the latest Joidy version.
+  kind: "command" | "download";
+  command?: string;
+  asset?: string;
+};
+
+const installMethods: InstallMethod[] = [
+  {
+    id: "exe",
+    label: "exe",
+    kind: "download",
+    asset: "x64-setup.exe",
+  },
+  {
+    id: "msi",
+    label: "msi",
+    kind: "download",
+    asset: "x64_en-US.msi",
+  },
+  {
+    id: "appimage",
+    label: "appimage",
+    kind: "download",
+    asset: "amd64.AppImage",
+  },
   {
     id: "docker",
     label: "Docker",
+    kind: "command",
     command:
       "git clone https://github.com/Axel-DaMage/joidy.git && cd joidy && cp .env.example .env && docker compose up -d",
   },
   {
     id: "curl",
     label: "curl",
+    kind: "command",
     command:
       "curl -fsSL https://raw.githubusercontent.com/Axel-DaMage/joidy/development/scripts/install.sh | bash",
   },
   {
     id: "powershell",
     label: "PS",
+    kind: "command",
     command:
       "irm https://raw.githubusercontent.com/Axel-DaMage/joidy/development/scripts/install.ps1 | iex",
   },
   {
     id: "brew",
     label: "brew",
+    kind: "command",
     command:
       "brew tap Axel-DaMage/homebrew-tap && brew install joidy && joidy up",
   },
   {
     id: "aur",
     label: "aur",
+    kind: "command",
     command: "yay -S joidy",
   },
 ];
@@ -46,19 +81,30 @@ function detectOs(): OsKind {
   return "other";
 }
 
-// Simplest native installer per OS: PS on Windows, brew on macOS,
-// the curl one-liner on Linux (covers all distros), docker as fallback.
+// Easiest path per OS: the desktop binaries on Windows/Linux (no terminal
+// needed), brew on macOS (no desktop build), docker as the universal fallback.
 const osMethodId: Record<OsKind, string> = {
-  windows: "powershell",
+  windows: "exe",
   macos: "brew",
-  linux: "curl",
+  linux: "appimage",
   other: "docker",
 };
+
+function assetFileName(tag: string | null, asset: string): string {
+  if (!tag) return `Joidy · ${asset}`;
+  return `Joidy_${tag.replace(/^v/, "")}_${asset}`;
+}
+
+function assetUrl(tag: string | null, asset: string): string {
+  if (!tag) return `${RELEASES_URL}/latest`;
+  return `${RELEASES_URL}/download/${tag}/Joidy_${tag.replace(/^v/, "")}_${asset}`;
+}
 
 export function InstallBox({ className = "" }: { className?: string }) {
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState(installMethods[0]);
   const [detectedId, setDetectedId] = useState<string | null>(null);
+  const [releaseTag, setReleaseTag] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -67,6 +113,13 @@ export function InstallBox({ className = "" }: { className?: string }) {
     setDetectedId(id);
     const method = installMethods.find((m) => m.id === id);
     if (method) setActiveTab(method);
+
+    fetch("/api/github/version")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.version) setReleaseTag(data.version);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -133,17 +186,36 @@ export function InstallBox({ className = "" }: { className?: string }) {
 
       {/* Área del Comando (Usando Grid estricto para evitar expansión horizontal absoluta) */}
       <div className="p-4 grid grid-cols-[1fr_64px] items-center gap-4 w-full">
-        <div className="font-mono text-xs text-[#cccccc] overflow-x-auto whitespace-nowrap min-w-0">
-          <span className="text-[#00FFFF] mr-3 select-none">$</span>
-          {activeTab.command}
-        </div>
-        <button
-          onClick={() => copyToClipboard(activeTab.command)}
-          aria-live="polite"
-          className="font-mono text-[10px] text-[#777777] hover:text-[#00FFFF] transition-colors uppercase tracking-widest text-right whitespace-nowrap w-full"
-        >
-          {copied ? t.clipboard.copied : t.clipboard.copy}
-        </button>
+        {activeTab.kind === "download" && activeTab.asset ? (
+          <>
+            <div className="font-mono text-xs text-[#cccccc] overflow-x-auto whitespace-nowrap min-w-0">
+              <span className="text-[#00FFFF] mr-3 select-none">$</span>
+              {assetFileName(releaseTag, activeTab.asset)}
+            </div>
+            <a
+              href={assetUrl(releaseTag, activeTab.asset)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-mono text-[10px] text-[#777777] hover:text-[#00FFFF] transition-colors uppercase tracking-widest text-right whitespace-nowrap w-full"
+            >
+              {t.install.download} ↗
+            </a>
+          </>
+        ) : (
+          <>
+            <div className="font-mono text-xs text-[#cccccc] overflow-x-auto whitespace-nowrap min-w-0">
+              <span className="text-[#00FFFF] mr-3 select-none">$</span>
+              {activeTab.command}
+            </div>
+            <button
+              onClick={() => copyToClipboard(activeTab.command ?? "")}
+              aria-live="polite"
+              className="font-mono text-[10px] text-[#777777] hover:text-[#00FFFF] transition-colors uppercase tracking-widest text-right whitespace-nowrap w-full"
+            >
+              {copied ? t.clipboard.copied : t.clipboard.copy}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

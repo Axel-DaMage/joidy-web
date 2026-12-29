@@ -73,6 +73,7 @@ export interface Dict {
   };
   install: {
     detected: string;
+    download: string;
   };
   notFound: {
     title: string;
