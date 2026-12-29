@@ -1,0 +1,188 @@
+---
+title: "Joidy Desktop (Tauri 2)"
+description: "Joidy's native desktop application. In a standard installation it bundles the frontend, the API, the AI service, the worker and a PGlite database;…"
+---
+<!--
+SPDX-FileCopyrightText: 2025 D4MAG3_WIZ4RD and contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+
+## Metadata
+
+```yaml
+for: Desktop users (Linux/Windows) and maintainers
+issue: '#1943'
+stack: Tauri 2 (Rust) + native OS WebView
+```
+
+Joidy's native desktop application. In a standard installation it bundles
+the frontend, the API, the AI service, the worker and a PGlite database;
+it starts and stops them together with the window. It requires neither
+Docker nor a Python or Node.js installation. It can also open a remote
+Joidy server via `JOIDY_SERVER_URL`.
+
+- Linux: `.AppImage` and `.deb` installers
+- Windows: NSIS installer (`.exe`) and MSI (`.msi`)
+- Uses the system WebView (WebKitGTK on Linux, WebView2 on Windows)
+- Signed auto-update via GitHub Releases (`tauri-plugin-updater`)
+
+## Running locally
+
+On first launch, the app creates its data directory, generates local
+secrets and initializes the database. Data persists across updates and
+is stored outside the installation directory:
+
+- Linux: `~/.local/share/com.joidy.app/joidy/`
+- Windows: `%APPDATA%\com.joidy.app\joidy\`
+
+The `database/` folder contains PGlite; `vault/` is the managed folder
+for generated files, `uploads/` holds attachments and `logs/` holds the
+logs of each service.
+
+During startup, the app shows a loading screen with a progress bar
+(database, AI service, API, worker and interface) while the services
+start in the background; once all of them are healthy, the window
+navigates to the app. On Windows the services run hidden — no console
+window opens. If a service fails to start, the loading screen shows the
+reason and details land in `logs/`.
+
+### Data backup and restore
+
+For a complete backup compatible with every app service:
+
+1. Close Joidy completely so the database shuts down cleanly.
+2. Copy the `joidy/` folder from the data directory to safe storage.
+3. To restore, close the app, replace that folder with the copy and start
+   Joidy again.
+
+The folder includes authentication secrets; protect it as private
+information. Do not copy only `database/` if you want to keep attachments
+and managed files.
+
+Direct import of an existing PostgreSQL 16 database is not included yet.
+The PGlite spike reports PostgreSQL 19 and does not demonstrate a PG16
+data migration; keep the existing Docker installation and its backup
+until the migration path is published and validated.
+
+## Connect to an existing server
+
+To use the app as a remote client instead of starting local services,
+set `JOIDY_SERVER_URL`, for example:
+
+```bash
+JOIDY_SERVER_URL="http://192.168.1.10:3000" ./joidy_*.AppImage
+```
+
+> **Known limitation:** capabilities only grant IPC permissions
+> (`core` + `updater`) to *loopback* origins (`localhost`, `127.0.0.1`,
+> `[::1]`). With a remote `JOIDY_SERVER_URL` the window works the same,
+> but privileged frontend functions (e.g. "Check for updates" in
+> Settings) are unavailable.
+
+## Installation
+
+Download the artifact for your platform from
+[GitHub Releases](https://github.com/Axel-DaMage/joidy/releases).
+
+### Linux
+
+```bash
+# AppImage — no installation needed
+chmod +x Joidy_*.AppImage && ./Joidy_*.AppImage
+
+# Debian/Ubuntu
+sudo dpkg -i Joidy_*_amd64.deb
+```
+
+The `.deb` requires `libwebkit2gtk-4.1` (present in Ubuntu 22.04+ /
+Debian 12+). On AppImage the WebView also comes from the system — it is
+not a bundled Chromium.
+
+### Windows
+
+Run `Joidy_*_x64-setup.exe` (NSIS, per-user installation, does not
+require admin) or the `.msi`. WebView2 normally already comes with
+Windows 10/11; if it is missing, the runtime installer is obtained from
+Microsoft.
+
+The NSIS installer shows the title «Joidy Wizard» via a vendored
+template (`desktop/src-tauri/nsis/main_template.nsi`, via
+`bundle.windows.nsis.template`): Tauri has no config option for the
+installer title. The file documents its provenance (tauri-bundler) and
+how to re-sync it when updating the Tauri CLI.
+
+Authenticode signing is applied automatically when the optional Windows
+certificate is configured in GitHub Actions. Without that secret, the
+installers still work, but SmartScreen may show a warning. The updater
+signature (minisign) is independent of Authenticode.
+
+## Auto-update
+
+`tauri-plugin-updater` queries the
+`releases/latest/download/latest.json` manifest, which
+`desktop-release.yml` generates and uploads on each release (`.sig`
+artifacts + `latest.json` when a signing key exists). In the app,
+Settings shows the current version and "Check for updates"; the update
+installs with one click and relaunches the app.
+
+**Pre-release limitation:** GitHub `releases/latest` only points to the
+latest *stable* release — pre-releases (`vX.Y.Z-beta.N`) are never
+`latest`, so a pre-release build does not auto-update until a newer
+stable release exists. The updater does not install "forward" to a
+pre-release either (the `latest.json` manifest ignores them by design of
+the endpoint). This is a known GitHub Releases limitation, not a plugin
+one.
+
+## Release signing (secrets)
+
+| Secret (Settings → Secrets → Actions) | Contents |
+|---|---|
+| `TAURI_SIGNING_PRIVATE_KEY` | Updater minisign private key (output of `npx tauri signer generate`) |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Key password (may be empty) |
+| `WINDOWS_CERTIFICATE` | Authenticode `.pfx` certificate encoded in base64; optional |
+| `WINDOWS_CERTIFICATE_PASSWORD` | `.pfx` password; required with the certificate |
+| `GH_PAT` | Fine-grained token with `Contents: Read and write`, used only to attach the artifacts to GitHub Releases |
+
+- The **public key** lives committed in
+  `desktop/src-tauri/tauri.conf.json` (`plugins.updater.pubkey`). If the
+  key pair is regenerated, that field must be updated — and all previous
+  installs lose the ability to update (the signature does not verify).
+- Without `TAURI_SIGNING_PRIVATE_KEY` the workflow builds and uploads
+  installers without an updater signature and does not generate
+  `latest.json`; it warns with `::warning::`.
+- On Windows, the workflow imports the PFX temporarily and Tauri signs
+  the Authenticode artifacts during the build. Without those secrets, the
+  build is still possible, but Windows may show SmartScreen.
+- `desktop-release.yml` runs on `release: [published]` +
+  `workflow_dispatch` (`ubuntu-latest`/`windows-latest` matrix, actions
+  pinned by SHA). Never on `pull_request` — it consumes secrets.
+- The job's `GITHUB_TOKEN` permission is read-only; `GH_PAT` allows the
+  pinned action to upload the artifacts without widening that permission.
+
+## Development
+
+```bash
+# Linux prerequisites (Debian/Ubuntu)
+sudo apt-get install -y libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev \
+  libsoup-3.0-dev libappindicator3-dev librsvg2-dev patchelf
+
+cd desktop
+npm ci
+npm run build:runtime # Python 3.12 and Node.js >=22.19; bundles local services
+npx tauri dev          # uses the existing dev web server
+JOIDY_DESKTOP_LOCAL=1 npx tauri dev # starts the local runtime for development
+npx tauri build        # produces bundles in src-tauri/target/release/bundle/
+```
+
+The local runtime requires the generated build before `tauri build`. The
+release workflow and the distribution gate run this step automatically.
+
+Quick local validation (the same one `dist-smoke.yml` runs on PRs that
+touch `desktop/**`): `cargo fmt --check`, `cargo check --locked`,
+`cargo clippy -- -D warnings` inside `desktop/src-tauri/`.
+
+The app version (`tauri.conf.json`, `Cargo.toml`, `Cargo.lock`,
+`package.json`) is managed by `scripts/release_bump.sh` — do **not**
+edit it by hand; the CI `Version Consistency` gate fails if it differs
+from `VERSION`.

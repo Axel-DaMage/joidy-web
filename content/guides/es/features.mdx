@@ -1,0 +1,108 @@
+---
+title: Funcionalidades
+description: Gamificación, metas, rituales, temporizadores, colaboración y soporte PWA.
+---
+
+# Funcionalidades
+
+## Gamificación
+
+Joidy otorga XP por tipo de evento. La tabla base:
+
+| Evento | XP |
+|--------|----|
+| `note_created` | +10 |
+| `note_edited` | +5 |
+| `tag_added` | +3 |
+| `tag_accepted_ai` | +4 |
+| `topic_connected` | +8 |
+| `note_imported_obsidian` | +2 |
+| `pomodoro_completed` | +15 |
+| `goal_completed` | +50 |
+| `daily_activity` | +15 |
+| `calendar_task_completed` | +5 |
+| `calendar_task_completed_no_time` | +3 |
+| `day_fully_planned` | +15 |
+| `streak_milestone_7` / `_30` / `_100` / `_365` | +75 / +300 / +1 000 / +4 000 |
+| `strava_activity` / `strava_weekly_bonus` | +5 / +25 |
+| `ritual_startup_completed` / `ritual_startup_fast` | +10 / +5 |
+| `ritual_primary_completed` / `ritual_day_closed` | +40 / +10 |
+| `ritual_streak_milestone_*` (7/30/100/365 días) | +100 cada uno |
+| `focus_clean_session` | +25 |
+| `streak_freeze_earned` / `streak_freeze_consumed` | 0 (filas de ledger) |
+
+La economía tiene tres salvaguardas:
+
+- **Rendimientos decrecientes dentro del día** — el n-ésimo premio del mismo tipo de evento en un mismo día lógico se multiplica por `0.65^(n-1)`; no se otorga nada tras 12 ocurrencias. Los eventos de ritual, semanales, de hito y de ledger están exentos.
+- **Pisos de sustancia** — un `note_created` de menos de 12 caracteres no acuña nada (y tampoco sus tags); un `note_edited` cuyo delta de contenido es inferior a 50 caracteres no es una edición significativa.
+- **Claves de deduplicación** — los pomodoros, pasos de ritual, sincronizaciones de Strava y premios de hito llevan claves de deduplicación, así que las repeticiones y reintentos nunca pagan dos veces.
+
+Los valores se pueden sobreescribir por instalación mediante claves `xp_<event>` en `system_config`, o en bloque con la variable de entorno `XP_TABLE_JSON`.
+
+### Niveles
+
+El XP acumulado mapea a **niveles 1–100 en una curva geométrica**: cada nivel cuesta `2^0.1` veces el anterior, así que los últimos diez niveles concentran aproximadamente la mitad del recorrido total.
+
+### Tu planta
+
+La planta virtual tiene siete etapas ligadas a los **niveles**: **1** semilla → **15** brote → **30** plantón → **50** joven → **70** madura → **88** floreciendo → **100** árbol.
+
+### Rachas
+
+Un día perdonado por semana (período de gracia). Los hitos a los 7, 30, 100 y 365 días otorgan XP escalado (+75 hasta +4 000) y acumulan escudos de congelación de racha. Las rachas son por categoría vía `/personal-streaks`, con endpoints de check-in y congelación. Las metas en modo snowball mantienen una racha persistente que "nunca falla".
+
+### Logros
+
+Persistidos en PostgreSQL y sincronizados con la UI. `POST /achievements/unlock` es idempotente; el catálogo se define en el servidor.
+
+## Panel de hoy
+
+`/today` es el punto de entrada de cero decisiones: muestra el ritual del día, las metas, el calendario y el estado de las rachas en una sola vista, respaldado por el triage de `/inbox` y los endpoints `/ritual`.
+
+## Ritual diario
+
+Los flujos de inicio y cierre del día (`GET /ritual/today`, step/complete/skip, close, shortlist) otorgan XP que premia la ejecución sobre la planificación — `ritual_primary_completed` paga +40, el mayor premio que no es de hito. El día lógico rota a `RITUAL_DAY_CUTOFF_HOUR` (4 AM por defecto), no a medianoche.
+
+## Metas
+
+- Prioridad + ordenación manual (`PATCH /goals/sort`), cola de ejecución, pipeline inbox → review → ejecución
+- Cada meta puede vincular una **nota real** — el contenido de la meta vive en tu vault
+- Archivado, tareas puntuales, pausa/reanudación
+- Modos de reinicio: rollover, snowball, daily-reset
+- Icono/emoji auto-sugerido al crearla
+
+## Seguimiento del ánimo
+
+`POST /mood/` check-in diario, más `GET /mood/today`, `/mood/history`, `/mood/stats` — alimenta el panel `/streaks`.
+
+## Centro de tiempo
+
+`/timers` es la superficie unificada de tiempo — Pomodoro más otros estilos de reloj/temporizador. `POST /gamification/pomodoro` acepta `minutes` y un `pomodoro_id` idempotente; una sesión completada otorga **+15 XP**.
+
+## Colaboración en tiempo real
+
+Las notas pueden editarse en vivo por varias personas a través del servidor WebSocket yjs (CRDTs de Yjs). Los enlaces para compartir (`POST /notes/{id}/shares`) acuñan tokens imposibles de adivinar con roles y expiración opcional; los destinatarios abren `/shared/[token]` — no hace falta cuenta para resolver un enlace.
+
+## Personalización y shell
+
+- Temas y colores de acento, paquetes de iconos intercambiables (Lucide/Phosphor)
+- Centro de notificaciones, paleta de comandos, i18n (UI en es/en)
+- Tour de onboarding en el primer arranque más el asistente de configuración solo-loopback
+
+## Focus Mode — en desarrollo
+
+Focus Mode v2 (`/focus`) registra sesiones y reglas de filtrado web y paga +25 XP por una sesión sin distracciones. El backend está activo; la UI sigue limitada al modo dev — activa el modo dev para probarla.
+
+## Funciones de IA — parcialmente en desarrollo
+
+Embeddings, búsqueda semántica, clasificación, clustering y el resumen diario ya funcionan hoy. El asistente conversacional en `/ai` (con `POST /ai/chat` + streaming) existe pero su UI está limitada al modo dev — trátala como beta. Lo mismo para `/graph`, `/skills`, `/contactos`, `/strava` y `/spotify`: backends publicados, frontends en desarrollo. Proveedores: Gemini (principal), OpenAI, Anthropic, Cohere, Ollama, OpenRouter, más cualquier endpoint compatible con OpenAI.
+
+## Aplicación de escritorio y CLI para agentes
+
+Una aplicación de escritorio Tauri 2 (~10 MB de shell) se publica como binarios en GitHub Releases para Linux y Windows — incluye los servicios con una base de datos embebida, no requiere Docker, y también puede conectarse a un `JOIDY_SERVER_URL` remoto. Un CLI de Python nativo para agentes (instalable con `pipx`, salida `--json`) refleja la API pública para scripting y agentes de IA. Consulta [Instalación](/docs/installation).
+
+## PWA
+
+- Instalable en móvil/escritorio
+- Notificaciones web-push (VAPID, endpoints validados contra SSRF)
+- Modo offline con sincronización al reconectar — ruta `/offline` dedicada

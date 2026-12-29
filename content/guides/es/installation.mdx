@@ -1,0 +1,94 @@
+---
+title: Instalación
+description: Todas las formas admitidas de instalar Joidy — script de instalación, PowerShell/WSL2, Homebrew, AUR, aplicación de escritorio, CLI de Python y manual.
+---
+
+# Instalación
+
+## Una sola línea (Linux / macOS)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Axel-DaMage/joidy/development/scripts/install.sh | bash
+```
+
+Instala el CLI `joidy`, clona el stack, genera los secretos e inicia los servicios. El script resuelve por sí mismo la última etiqueta de release.
+
+## Windows
+
+Instalador nativo para PowerShell (usa Docker Desktop):
+
+```powershell
+irm https://raw.githubusercontent.com/Axel-DaMage/joidy/development/scripts/install.ps1 | iex
+```
+
+WSL2 está totalmente soportado — consulta la [guía de resolución de problemas upstream](https://github.com/Axel-DaMage/joidy/blob/HEAD/docs/troubleshooting.md) para problemas comunes (finales de línea, integración con Docker, rutas).
+
+## Aplicación de escritorio
+
+Una aplicación de escritorio Tauri 2 (~10 MB de shell) se publica con cada release en [GitHub Releases](https://github.com/Axel-DaMage/joidy/releases):
+
+- Linux: `Joidy_*.AppImage`, `Joidy_*.deb`
+- Windows: `Joidy_*-setup.exe` (NSIS), `Joidy_*.msi`
+
+La app incluye el frontend, la API, el servicio de IA y el worker con una base de datos embebida — no se requiere Docker, Python ni Node.js. También puede actuar como cliente ligero de un servidor remoto mediante `JOIDY_SERVER_URL`. Las actualizaciones automáticas firmadas llegan a través de `tauri-plugin-updater`. Detalles: [`docs/desktop.md` upstream](https://github.com/Axel-DaMage/joidy/blob/development/docs/desktop.md).
+
+## CLI de Python (agent-native)
+
+Un CLI basado en Typer refleja la API pública para scripts y agentes de IA — cada comando admite `--json`, y `joidy commands --json` emite introspección legible por máquina:
+
+```bash
+pipx install 'git+https://github.com/Axel-DaMage/joidy#subdirectory=cli'
+```
+
+## Gestores de paquetes
+
+```bash
+# Homebrew
+brew tap Axel-DaMage/homebrew-tap && brew install joidy
+
+# Arch (AUR)
+yay -S joidy
+```
+
+Las instalaciones de sistema guardan la configuración en `~/.config/joidy/.env` y los datos en `~/.local/share/joidy` (AUR). La desinstalación elimina `~/.local/bin/joidy` y el directorio de configuración — tu `data/` (base de datos, copias de seguridad) se conserva salvo que la borres.
+
+## Manual / desde el código fuente
+
+```bash
+git clone https://github.com/Axel-DaMage/joidy.git
+cd joidy
+cp .env.example .env
+# set OBSIDIAN_VAULT_PATH at minimum
+joidy up          # or: docker compose up -d
+```
+
+El primer arranque tarda ~2 min: se construyen las imágenes, PostgreSQL se inicializa y se ejecutan las migraciones de Alembic (`make migrate` para aplicarlas manualmente).
+
+## Imágenes de producción fijadas
+
+Cada release publica imágenes fijadas junto a un manifiesto `SHA256SUMS.txt`:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.release.yml up -d
+```
+
+## Actualización
+
+```bash
+joidy pull        # pull latest images + git pull
+joidy restart     # rebuild required after pulling source changes
+```
+
+## Conflictos de puertos
+
+`joidy up` prueba los `FRONTEND_PORT`/`API_PORT` configurados y recurre automáticamente a los siguientes (hasta 5 puertos consecutivos), persistiendo el ganador en `.env`. `YJS_PORT` (colaboración, 8003) no está cubierto por ese fallback — fíjalo en `.env` si entra en conflicto.
+
+## Ubicación de los datos
+
+| Ruta | Contenido |
+|------|-----------|
+| `data/backups/` | Dumps comprimidos `pg_dump -Fc` (0600) |
+| `postgres_data` (volumen) | PostgreSQL 16 + pgvector |
+| `OBSIDIAN_VAULT_PATH` | Tu vault, montado de solo lectura en el worker |
+
+Siguiente: [Operaciones](/docs/operations) para el CLI, copias de seguridad y monitorización.

@@ -1,0 +1,656 @@
+---
+title: "Frontend"
+description: "The sidebar is built from lib/services/navItems.ts (NAV_ITEM_DEFS), which defines each entry's path, icon, labelKey and status (ready | dev | placeholder)…"
+---
+## Metadata
+
+```yaml
+framework: SvelteKit + Vite + TypeScript
+port: 3000
+language: TypeScript
+routing: file-based
+state_management: Svelte stores
+css: Custom CSS with variables
+```
+
+---
+
+## 1. Project Structure
+
+```
+frontend/
+├── src/
+│   ├── app.html                    # Entry HTML
+│   ├── app.css                     # Global styles (variables, motion system)
+│   ├── hooks.server.ts             # SvelteKit server hooks
+│   ├── env.ts                      # Env helpers
+│   ├── routes/                     # File-based routing (see section 2)
+│   │   ├── +layout.svelte          # Main shell (header, sidebar, status bar)
+│   │   ├── layout.css              # Shell styles
+│   │   ├── +page.svelte            # Home (/)
+│   │   ├── manifest.json/          # +server.ts → PWA manifest
+│   │   └── <ruta>/+page.svelte     # One folder per route
+│   ├── locales/                    # i18n
+│   ├── service-worker/             # PWA service worker
+│   └── lib/
+│       ├── api.ts                  # API client (~2.7k lines, see section 6)
+│       ├── i18n.ts                 # Setup i18n
+│       ├── push.ts                 # Push notifications
+│       ├── components/             # Svelte components (see section 4)
+│       ├── stores/                 # Svelte stores (see section 5)
+│       ├── actions/                # Svelte actions (focusTrap, liquidGlass, …)
+│       ├── services/               # Frontend services (navItems, websocketClient, …)
+│       ├── icons/                  # Reactive icon packs (Lucide/Phosphor)
+│       ├── strava/                 # Strava data utilities
+│       ├── utils/                  # Utilities (logger, motion, date, …)
+│       └── workers/                # Web workers (timerTick)
+├── package.json
+├── vite.config.ts
+├── svelte.config.js
+└── Dockerfile
+```
+
+---
+
+## 2. Routes
+
+The sidebar is built from `lib/services/navItems.ts` (`NAV_ITEM_DEFS`), which
+defines `path`, `icon`, `labelKey` and `status` (`ready` | `dev` | `placeholder`)
+for each entry. Routes with `status: 'dev'` are shown with a badge and their
+content may be dev-gated (they require Dev Mode, localStorage
+`joidy-dev-mode`, enabled in Settings).
+
+`/settings` is reached from the ⚙️ button in the header and via the
+`joidy:open-settings` event. `/offline` is the service worker fallback page.
+`/manifest.json` is a `+server.ts` endpoint, not a page.
+
+### 2.0 Route summary table
+
+| Route | File | In sidebar | Status | Purpose |
+|------|---------|-----------|--------|-----------|
+| `/` | `routes/+page.svelte` | Yes (Home) | ready | Main dashboard: visualization modules, widgets and gamification |
+| `/today` | `routes/today/+page.svelte` | Yes (first) | ready | "Today" — decision-free entry point (#1909): quick capture, day's streaks |
+| `/notes` | `routes/notes/+page.svelte` | Yes | ready | Note management: list, markdown editor, tags, vault |
+| `/goals` | `routes/goals/+page.svelte` | Yes | ready | Goals: inbox, new, planning, editor and history (tabs via `appHeaderTabs`) |
+| `/goals/[id]` | `routes/goals/[id]/+page.svelte` | No | ready | Goal detail/settings (`GoalSettingsModal`) |
+| `/goals/review` | `routes/goals/review/+page.svelte` | No | ready | Goal review flow (`GoalReviewFlow`) |
+| `/streaks` | `routes/streaks/+page.svelte` | Yes | ready | Personal streaks: list, detail, heatmap, check-in, freeze |
+| `/calendar` | `routes/calendar/+page.svelte` | Yes | ready | Planning calendar (month/week/day/year views, events, goals) |
+| `/timers` | `routes/timers/+page.svelte` | Yes | ready | Timers, alarms and stopwatch (`AlarmsPanel`, `StopwatchPanel`, `NextUpHero`) |
+| `/gmail` | `routes/gmail/+page.svelte` | Yes | ready | Gmail client (list, reading, compose) |
+| `/analytics` | `routes/analytics/+page.svelte` | Yes (pinned, separate) | ready | Analytics dashboard (`AnalyticsDashboard`) |
+| `/settings` | `routes/settings/+page.svelte` | No (⚙️ button) | ready | Settings: section rail + panel, deep-link `/settings#section` |
+| `/ai` | `routes/ai/+page.svelte` | Yes | dev | AI chat (`ChatInterface`, `AiDisclosure`) |
+| `/graph` | `routes/graph/+page.svelte` | Yes | dev | Tag/note knowledge graph |
+| `/skills` | `routes/skills/+page.svelte` | Yes | dev | Skill tree derived from tags |
+| `/contactos` | `routes/contactos/+page.svelte` | Yes | dev | Contacts (Google contacts) |
+| `/focus` | `routes/focus/+page.svelte` | Yes | dev | Focus Mode v2: sessions, stats, web filtering rules (#1912) |
+| `/spotify` | `routes/spotify/+page.svelte` | Yes | dev | Spotify integration (now playing, top charts, playlists) |
+| `/strava` | `routes/strava/+page.svelte` | Yes | dev | Strava integration (activities, routes, stats) |
+| `/offline` | `routes/offline/+page.svelte` | No | — | Service worker offline fallback |
+| `/manifest.json` | `routes/manifest.json/+server.ts` | No | — | Endpoint serving the PWA manifest |
+
+### 2.1 / — Home
+
+**File:** `routes/+page.svelte`
+
+Dashboard with progress visualization modules (Plant, CityModule,
+GalaxyModule, MountainModule, OrbitModule via `home/ModuleCarousel`), widgets
+(PomodoroWidget, WeatherWidget, TimeWidget, GithubWidget, QuickCaptureWidget),
+`home/StatsRow`, XPBar and `DailyRecap`.
+
+### 2.2 /notes — Notes
+
+**File:** `routes/notes/+page.svelte`
+
+- Listing with search and filters (`NotesToolbar`, `NotesListBody`)
+- Markdown editor with preview (`NotesEditorPanel`, `NoteEditor`, `WysiwygEditor`)
+- Tags, links between notes, export (`NoteTagsBar`, `NoteLinkPicker`, `NoteExportMenu`)
+- Overlays: delete modal, recovery banner (`NotesOverlays`)
+
+### 2.3 /goals — Goals
+
+**File:** `routes/goals/+page.svelte` + sub-routes `[id]`, `review`
+
+Tabs managed by `appHeaderTabs`: inbox (`GoalInbox`), new
+(`goals/NewGoalPanel`), planning (`goals/PlanningTab`), editor
+(`goals/EditorTab`), history (`goals/HistoryTab`). Dialogs:
+`goals/DeleteGoalDialog`, `goals/OrphanGoalsModal`.
+
+### 2.4 /calendar — Calendar
+
+**File:** `routes/calendar/+page.svelte`
+
+`MonthGrid`/`TimeGrid`/`YearGrid` views, `CalendarToolbar`,
+`CalendarLayerToggles`, `DayDetailPanel`, `AgendaList`, `EventEditor`,
+`PlannerRail`, `LockedGoalsRail`. Uses the `planningCalendar` store.
+
+### 2.5 /settings — Settings
+
+**File:** `routes/settings/+page.svelte` → `SettingsPanel`
+
+Section rail + content; each section uses `SettingsSection` and a dedicated
+`Settings<X>` (see 4.6). Hash-based deep-linking.
+
+---
+
+## 3. Main Layout
+
+**File:** `routes/+layout.svelte`
+
+```svelte
+<div class="app-shell">
+  <header class="app-header">
+    <!-- Logo, XP/level, page tabs (appHeaderTabs), ⚙️ button → /settings -->
+  </header>
+
+  <nav class="app-sidebar">
+    <!-- navItems from $lib/services/navItems (today, home, notes, goals, …) -->
+    <!-- analytics goes pinned at the end after a .nav-separator -->
+  </nav>
+
+  <main>
+    <!-- {#key page.url.pathname} → content re-mounts on navigation -->
+    <slot />
+  </main>
+
+  <footer>
+    <!-- Status bar: StatusBarTimers, StatusBarGitHub, shortcuts to /timers,
+         /calendar, /streaks -->
+  </footer>
+</div>
+```
+
+- **Page tabs:** pages publish tabs/controls in the global header
+  via `$lib/stores/appHeader.ts` (`appHeaderTabs`), not in their own bars.
+- **Page view tracking:** the layout records `trackPageView(pathname)` on
+  every navigation (`usage.ts`).
+
+---
+
+## 4. Components
+
+Components live in `frontend/src/lib/components/`. The root directory mixes
+primitives and components by domain prefix (`Note*`, `Goal*`,
+`Streak*`, `Settings*`, `*Module`, `*Widget`); subdirectories group by
+feature. This section inventories **existing** files grouped by
+directory/prefix — when a component is added or removed, just update its
+group line.
+
+> Path convention: each `X` name listed under `components/<dir>/`
+> corresponds to the file `frontend/src/lib/components/<dir>/X.svelte`.
+
+### 4.1 `components/` — primitives and UI utilities
+
+`Card`, `EmptyState`, `Toast`, `ModalDialog`, `ConfirmDialog`, `PromptDialog`,
+`ConflictResolutionModal`, `VirtualList`, `ProgressBar`, `CountUp`, `TagChip`,
+`BetaBanner`, `AiDisclosure`, `WysiwygEditor`, `DynamicIcon`, `IconPicker`,
+`LazyIconPicker`, `DeadLetterQueue`.
+
+> **Note:** there are no `Button` or `Modal`/`Badge`/`Skeleton`/`Spinner`
+> components: the `.btn`/`.link-btn` classes from `app.css` are used,
+> `ModalDialog`/`ConfirmDialog`/`PromptDialog` for dialogs, and the CSS
+> `.m-skeleton` utility for loading shimmer.
+
+### 4.2 `components/` — shell and navigation
+
+`CommandPalette`, `NotificationCenter`, `StatusBarGitHub`, `StatusBarTimers`,
+`Login`, `SetupWizard`, `OnboardingTour`.
+
+### 4.3 `components/` — notes and vault
+
+`NoteCard`, `NoteEditor`, `NoteEditorContent`, `NoteEditorPreview`,
+`NoteEditorToolbar`, `NoteExportMenu`, `NoteIconSettingsModal`,
+`NoteLinkPicker`, `NoteRecoveryBanner`, `NoteTagsBar`, `NoteTitleRow`,
+`NotesDeleteModal`, `NotesEditorPanel`, `NotesListBody`, `NotesOverlays`,
+`NotesToolbar`, `TreeContextMenu`, `FolderPicker`.
+
+### 4.4 `components/` — goals and gamification
+
+`GoalEditor`, `GoalEditorContent`, `GoalFilters`, `GoalFromEventModal`,
+`GoalInbox`, `GoalList`, `GoalPropertiesPanel`, `GoalReviewFlow`, `GoalRow`,
+`GoalStatsRail`, `GoalUpcoming`, `XPBar`, `Plant`, `AchievementCard`,
+`ShareAchievementModal`, `DailyRecap`, `MoodWidget`, `MoodPicker`,
+`SacredCalendar`.
+
+### 4.5 `components/` — streaks
+
+`StreakCreateModal`, `StreakHeatmap`, `StreakIcon`, `StreakListItem`,
+`StreakListPanel`, `StreakStatsPanel`.
+
+### 4.6 `components/` — settings sections
+
+`SettingsPanel` (rail + deep-link), `SettingsSection` (common frame) and one
+section per domain: `SettingsAccentColors`, `SettingsAdvanced`, `SettingsAI`,
+`SettingsAppearance`, `SettingsApp`, `SettingsContacts`, `SettingsDesktop`,
+`SettingsDeveloper`, `SettingsEditor`, `SettingsGithub`,
+`SettingsGithubAdvanced`, `SettingsGmail`, `SettingsGoogle`,
+`SettingsIntegrations`, `SettingsPalettes`, `SettingsServices`,
+`SettingsSession`, `SettingsSpotify`, `SettingsStrava`, `SettingsVault`.
+
+### 4.7 `components/` — modules, widgets and others
+
+- **Visualization modules (home):** `Widget`, `CityModule`, `GalaxyModule`,
+  `MountainModule`, `OrbitModule`
+- **Widgets:** `GithubWidget`, `PomodoroWidget`, `WeatherWidget`, `TimeWidget`,
+  `QuickCaptureWidget`
+- **Graph and skills:** `KnowledgeGraphForce`, `GraphQuickActions`,
+  `GraphSettingsPanel`, `TopicClusters`, `SkillTree`
+- **Other domains:** `ChatInterface` (AI), `FocusMode`, `ContactEditor`
+  (contacts), `ScientificCalculator`
+
+### 4.8 `components/analytics/` — analytics dashboard
+
+`AnalyticsDashboard` (container) + cards/charts: `ActivityBands`,
+`ActivityClock`, `ChartCard`, `ChartTooltip`, `ConsistencyHeatmap`,
+`GithubActivity`, `GithubLanguages`, `GithubPulse`, `GithubRepos`,
+`GoalsOverview`, `GoalStates`, `InsightPanel`, `MoodProductivity`,
+`PeriodCompare`, `ProductivityTrend`, `RecentDays`, `SeasonMatrix`,
+`Sparkline`, `StreakPanel`, `WeekdayBars`, `WeeklyRhythm`, `XpSources`.
+
+Style reference: the `.ac-card`/`.ad-rail` treatment is the panel standard
+(see 7.3).
+
+### 4.9 `components/calendar/` — planning calendar
+
+`PlanningCalendar`, `MonthGrid`, `TimeGrid`, `YearGrid`, `AgendaList`,
+`CalendarToolbar`, `CalendarLayerToggles`, `DayBadges`, `DayDetailPanel`,
+`EventEditor`, `PlannerRail`, `LockedGoalsRail`.
+
+### 4.10 `components/clock/` — clocks
+
+`ClockDisplay` + variants: `BinaryClock`, `CircularClock`, `DigitalClock`,
+`FlipClock`, `MaterialClock`, `MinimalistClock`.
+
+### 4.11 `components/contactos/` — contacts
+
+`ContactAvatar`, `ContactDetail`, `ContactList`, `ContactsToolbar`
+(+ `ContactEditor` at the root).
+
+### 4.12 `components/gmail/` — Gmail client
+
+`GmailMessageList`, `GmailMessageView`, `GmailComposeDialog`.
+
+### 4.13 `components/goalDetail/` — goal detail
+
+`GoalSettingsModal`, `FailPolicyPicker`, `TemporalityPicker`.
+
+### 4.14 `components/goals/` — `/goals` tabs
+
+`NewGoalPanel`, `PlanningTab`, `EditorTab`, `HistoryTab`, `DeleteGoalDialog`,
+`OrphanGoalsModal`.
+
+### 4.15 `components/home/` — home dashboard
+
+`ModuleCarousel`, `StatsRow`.
+
+### 4.16 `components/ritual/` — daily ritual
+
+`RitualTakeover` + steps: `StepLaunch`, `StepChoose`, `StepCheckin`,
+`StepSchedule`, `StepCloseYesterday`, `StepEmpty`, `CloseDayControls`.
+
+### 4.17 `components/spotify/` — Spotify integration
+
+`NowPlayingCard`, `TopCharts`, `PlaylistGrid`, `RecentlyPlayed`,
+`DashboardWidget`.
+
+### 4.18 `components/strava/` — Strava integration
+
+`StravaActivityCard`, `StravaActivityDetail`, `StravaRoutesList`,
+`StravaStatsPanel`.
+
+### 4.19 `components/streaks/` — streak detail
+
+`StreakDetailPanel`, `StreakDeleteDialog`.
+
+### 4.20 `components/timers/` — timers and alarms
+
+`TimersPanel`, `AlarmsPanel`, `AlarmEditorModal`, `StopwatchPanel`,
+`NextUpHero`, `AlertOverlay`.
+
+### 4.21 `components/__stubs__/` — test stubs
+
+`SettingsSectionStub`, `SettingsAIStub`, `SettingsIntegrationsStub`.
+Not used in the app; they exist for tests/isolation.
+
+---
+
+## 5. Stores
+
+Main pattern: one file per domain in `frontend/src/lib/stores/`, exporting
+`writable`/`derived`/`readable` and load/action functions. Components
+subscribe with `$store`. Tests live next to the store (`<name>.test.ts`).
+
+### 5.0 Catalog
+
+| Store | Purpose |
+|-------|-----------|
+| `achievements.ts` | Unlockable achievements |
+| `appHeader.ts` | `appHeaderTabs`: tabs and trailing controls of the global header per page |
+| `chat.ts` | AI chat state (`/ai`): messages, streaming, suggestions |
+| `clock.ts` | `now`/`currentTime`/`currentDate` for clocks and widgets |
+| `commandPalette.ts` | Command palette state |
+| `connection.ts` | Online/offline state (`navigator.onLine`) |
+| `contacts.ts` | Contacts and Google connection state |
+| `focusMode.ts` | Focus Mode: active session, filtering rules |
+| `gamification.ts` | XP, level, plant stage, global stats |
+| `github.ts` | GitHub data (widgets, status bar) |
+| `goalContext.ts` | Context of the goal currently in execution |
+| `goalEditor.svelte.ts` | Goal editor state (runes) |
+| `graph.ts` | Tag/note graph data |
+| `iconPicker.ts` | Search/pagination factory for the icon picker |
+| `layout.ts` | Sidebar/dashboard widgets layout |
+| `locale.ts` | Active locale and i18n formatting |
+| `mood.ts` | Today's mood, history and stats (`MoodWidget`/`MoodPicker`) |
+| `notes.ts` | Note list, current note, CRUD |
+| `notesUi.ts` | UI state for `/notes`: search, vault folders |
+| `notifications.ts` | Toast/UI notification queue |
+| `offlineSync.ts` | Offline change queue and temp-id remapping |
+| `onboarding.ts` | Welcome tour/steps |
+| `pageSnapshots.ts` | Per-route scroll/state snapshots |
+| `palettes.ts` | Color palettes, resolution and preview |
+| `planningCalendar.ts` | Planning calendar state |
+| `pomodoro.ts` | Global Pomodoro timer |
+| `pwa.ts` | PWA install prompt |
+| `ritual.ts` | Daily ritual (startup/close) |
+| `ritualScheduleLock.ts` | Schedule lock during the ritual |
+| `routeCache.ts` | Per-route TTL cache |
+| `session.ts` | Tokens and authentication state |
+| `settings.ts` | User settings (theme, icon pack, `devMode`, …) |
+| `setupWizard.ts` | Initial setup wizard state |
+| `shareAchievement.ts` | Share achievements/milestones modal |
+| `sync.ts` | Sync state (WebSocket/vault) |
+| `timers.ts` | Alarms, timers and stopwatch |
+| `ui.ts` | Global UI state (toasts, modal, sidebar) |
+| `usage.ts` | Usage events (`page_view`, `feature_use`, sessions) |
+| `vim.ts` | Editor Vim mode |
+
+### 5.1 gamification.ts
+
+```typescript
+totalXP: Writable<number>
+globalLevel: Writable<number>
+nextStageXP: Writable<number | null>
+plantStage: Writable<number>
+
+loadStats(): Promise<void>
+pingActivity(): Promise<GamificationResult>
+```
+
+### 5.2 notes.ts
+
+```typescript
+notes: Writable<Note[]>
+selectedNote: Writable<Note | null>
+loading: Writable<boolean>
+
+loadNotes(tag?: string): Promise<void>
+getNote(id: number): Promise<Note>
+createNote(data): Promise<Note>
+updateNote(id, data): Promise<Note>
+deleteNote(id): Promise<void>
+```
+
+### 5.3 pomodoro.ts
+
+```typescript
+running: Writable<boolean>
+secondsLeft: Writable<number>
+phase: Writable<'work' | 'shortBreak' | 'longBreak'>
+
+startPomodoro(): void
+stopPomodoro(): void
+resetPomodoro(): void
+```
+
+### 5.4 settings.ts
+
+User settings (accent colors, icon pack, clock format, editor/vault
+options, `devMode`). Persisted via the user-settings API and/or
+`localStorage` (`joidy-dev-mode` for Dev Mode).
+
+---
+
+## 6. API Client
+
+### 6.1 Configuration
+
+```typescript
+// lib/api.ts
+export const BASE = browser
+  ? import.meta.env.VITE_API_URL || 'http://localhost:8000'
+  : import.meta.env.VITE_INTERNAL_API_URL || import.meta.env.VITE_API_URL || 'http://localhost:8000'
+```
+
+The internal `req<T>(method, path, body?, opts?)` helper adds the session
+token, deduplicates in-flight GETs (`inflight`), refreshes the access token
+via `/auth/refresh` on 401, and supports `{ silent: true }` for background
+calls. `apiWsUrl()` builds the WebSocket URL.
+
+### 6.2 `api` namespaces
+
+`api` (`export const api = { … }`) groups methods by domain:
+
+| Namespace | Domain |
+|-----------|---------|
+| `auth` | login, refresh, registration |
+| `notes` | note CRUD, note tags, backlinks |
+| `tags` | tags and tag graph |
+| `gamification` | stats, ping, history, events |
+| `achievements` | achievements |
+| `skills` | skill tree, sync |
+| `goals` | goal CRUD, complete, sub-resources |
+| `planning` | planning calendar |
+| `personalStreaks` | streaks: CRUD, check-in, undo, freeze |
+| `mood` | mood tracking |
+| `gmail` | messages, send/modify, watch |
+| `ai` | chat, classify, usage |
+| `github` | GitHub integration (repos, issues, PRs) |
+| `google` | Google integrations (Calendar, Tasks, contacts) |
+| `spotify` | OAuth, playback, top/recent |
+| `calendarTasks` | Google Calendar + Tasks |
+| `config` | backend configuration |
+| `stats` | general statistics |
+| `analytics` | analytics dashboard data |
+| `export` | export URLs (markdown/html/zip) |
+| `embeddings` | embeddings status/retries |
+| `folders` | vault folders |
+| `upload` | file upload |
+| `userSettings` | persisted user settings |
+| `push` | push subscriptions |
+| `sync` | vault sync |
+| `power` | system power state |
+| `strava` | OAuth, activities, routes, stats |
+| `contacts` | contacts |
+| `ritual` | daily ritual |
+| `focus` | Focus Mode: sessions and rules |
+
+Check `lib/api.ts` for the exact signature of each method — it is the
+canonical reference file and changes frequently.
+
+---
+
+## 7. Styles
+
+### 7.1 CSS Variables
+
+Defined in `:root` in `app.css`: surfaces (`--surface`, `--elevated`),
+borders (`--border`, `--border-light`), text (`--text-primary/-secondary/-muted`),
+feedback (`--success`, `--error`), radii (`--r`, `--r-full`), timings
+(`--t-fast`, `--t-normal`, `--t-slow`) and easings (`--ease-out`), spacing
+(`--s*`). Concrete values change per theme — do not hardcode hex in
+components.
+
+### 7.2 Themes
+
+Dark/light theme via the `data-theme` attribute; palettes managed by
+`stores/palettes.ts` and `SettingsPalettes`/`SettingsAccentColors`.
+
+### 7.3 Panel border standard
+
+Internal panels in **all** views:
+
+```css
+border: 1px solid var(--border);
+border-radius: var(--r);
+background: var(--surface);
+```
+
+- Hardcoding radii (`6px`, `10px`) on bordered elements is forbidden —
+  enforced by the ESLint rule `joidy/no-hardcoded-border-radius`
+  (`frontend/eslint-rules/`). Exceptions: pills (`999px`/`var(--r-full)`),
+  hairlines (≤3px), `%` and `em`.
+- Each view's body uses `padding: var(--s3)` and nothing else; inner
+  containers do not add their own horizontal padding.
+- Flat divider lines (`border-right`/`border-bottom` on a single edge)
+  are only for the shell chrome; interior panels are always boxed.
+- Page tabs live in the global header via `appHeaderTabs`, not in
+  header bars inside the page.
+
+### 7.4 Motion system (#1657)
+
+Two shared layers (extracted from `components/analytics/`):
+
+- **Svelte transitions** from `$lib/utils/motion`: `enter`/`rise`,
+  `popIn`, `dialogIn`, `drawerIn`, `growX`, `backdropIn`; `tweenNumber` for
+  imperative count-up (sibling of `components/CountUp.svelte`).
+- **CSS utilities** in `app.css` ("Motion system" section): `.m-rise`,
+  `.m-pop`, `.m-fade`, `.m-grow-x` with stagger via `--m-i` /
+  `staggerStyle(i)`; `.m-lift` hover; `.m-skeleton` shimmer.
+- `staggerDelay(i, { step, max })` — 60ms by default, 360ms cap.
+- `prefers-reduced-motion` is honored globally; the helpers return
+  `duration: 0` when applicable. Prefer `in:` over `transition:` on list
+  items, and do not use enter animations inside `VirtualList` rows.
+
+---
+
+## 8. npm Scripts
+
+```json
+{
+  "dev": "vite dev",
+  "build": "vite build",
+  "preview": "vite preview",
+  "test": "vitest",
+  "test:run": "vitest run",
+  "test:e2e": "playwright test",
+  "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+  "lint": "eslint .",
+  "lint:fix": "eslint . --fix"
+}
+```
+
+> The CI lint gate is **eslint only** (`npm run lint`). Prettier was
+> removed (#1257): do not reintroduce it without a format plan for the
+> whole tree.
+
+---
+
+## 9. Development Configuration
+
+### 9.1 Hot Reload
+
+```yaml
+# docker-compose.dev.yml
+frontend:
+  volumes:
+    - ./frontend/src:/app/src
+    - ./frontend/static:/app/static
+```
+
+### 9.2 Environment
+
+```env
+VITE_API_URL=http://localhost:8000
+```
+
+### 9.3 Dev Mode
+
+`localStorage["joidy-dev-mode"]` (`devMode` store in `stores/settings.ts`),
+toggleable from Settings. Pages under development show
+"En Construcción" unless Dev Mode is ON.
+
+---
+
+## 10. Data Types
+
+The canonical interfaces live in `lib/api.ts` (next to the namespaces that
+use them). Examples:
+
+```typescript
+interface Note {
+  id: number
+  title: string
+  content: string
+  source: string
+  source_path: string | null
+  tags: string[]
+  created_at: string
+  updated_at: string
+}
+
+interface PersonalStreak {
+  id: number
+  name: string
+  icon: string
+  current_streak: number
+  longest_streak: number
+  today_checked: boolean
+  // …
+}
+```
+
+---
+
+## 11. Data Flow
+
+```
+User ──► Svelte Component ──► Store ──► api.ts ──► Backend (FastAPI)
+                │               │
+                ▼               ▼
+         Reactive UI ($store)   cache/localStorage/offlineSync
+```
+
+1. The user interacts with a component.
+2. The component invokes a store function (e.g., `createNote`).
+3. The store function calls the corresponding `api` namespace.
+4. If the response is OK, the store updates its `writable`.
+5. Subscribed components (`$notes`, …) re-render.
+6. `routeCache`/`offlineSync`/`localStorage` reduce calls and support
+   offline operation; `sync.ts`/WebSocket pushes updates.
+
+---
+
+## 12. Conventions
+
+- **Components**: PascalCase (`NoteEditor.svelte`), one component per file;
+  domain prefixes (`Note*`, `Goal*`, `Streak*`, `Settings*`) at the root,
+  feature folders for large features.
+- **Stores**: camelCase (`notes.ts`), one domain per file; `.svelte.ts` only
+  when the module uses runes (`goalEditor.svelte.ts`).
+- **Routes**: SvelteKit, folders with `+page.svelte`; endpoints with `+server.ts`.
+- **Icons** (#257, pack-reactive): always import from `$lib/icons`
+  (`import { Search } from '$lib/icons'`) — never `lucide-svelte` directly, so
+  the active pack (Lucide/Phosphor) is respected. For dynamic names from
+  data: `<DynamicIcon name={iconName} />` or `<StreakIcon name={streak.icon} />`
+  (emoji fallback). Never `DynamicIcon` with a static literal.
+  `lucideSet.gen.ts`/`phosphorSet.gen.ts`/`wrappers/` are **generated**: after
+  adding a new icon, `python3 frontend/scripts/generate_icon_sets.py`.
+- **Styles**: `app.css` CSS variables; `<style scoped>` per component;
+  follow the border standard (7.3) and the motion system (7.4).
+- **Errors/logging**: `logger` (`$lib/utils/logger`) for console;
+  `showNotification` for UI messages.
+- **Lint**: eslint only (`npm run lint`); no prettier.
+
+---
+
+## 13. How to add a new page
+
+1. Create `src/routes/<name>/+page.svelte`.
+2. If it should appear in the sidebar, add the entry in `NAV_ITEM_DEFS` of
+   `src/lib/services/navItems.ts` (`path`, `labelKey`, `icon`, `status`) and its
+   `nav.<key>` in `locales/`.
+3. If it needs tabs/controls in the header, publish them with `appHeaderTabs`
+   (`$lib/stores/appHeader`).
+4. Create/update stores in `src/lib/stores/` if it needs global state.
+5. Update the table in section 2.0 of this document.

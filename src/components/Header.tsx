@@ -44,7 +44,7 @@ export function Header() {
       initial={{ y: -20, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.5 }}
-      className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-6 md:px-10 h-14 border-b border-[#1a1a1a] bg-black/80 backdrop-blur-md"
+      className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-6 md:px-10 h-14 border-b border-[#1a1a1a] bg-black/90"
     >
       <Link
         href="/"
@@ -95,7 +95,7 @@ export function Header() {
         <nav
           id="mobile-nav"
           aria-label={t.a11y.primaryNav}
-          className="md:hidden absolute top-14 left-0 right-0 border-b border-[#1a1a1a] bg-black/95 backdrop-blur-md px-6 py-4 flex flex-col gap-4"
+          className="md:hidden absolute top-14 left-0 right-0 border-b border-[#1a1a1a] bg-black/95 px-6 py-4 flex flex-col gap-4"
         >
           {t.header.nav.map((item) => (
             <Link

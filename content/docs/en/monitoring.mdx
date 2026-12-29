@@ -1,0 +1,36 @@
+---
+title: "Monitoring"
+description: "Joidy exposes metrics in Prometheus format on the API's /metrics endpoint."
+---
+Joidy exposes metrics in Prometheus format on the API's `/metrics` endpoint.
+
+## Available metrics
+
+- `http_requests_total` — request counter by method, route, and status.
+- `http_request_duration_seconds` — request latency histogram.
+- Default `prometheus_client` metrics (process information, GC, etc.).
+
+## Run Prometheus + Grafana
+
+```bash
+docker compose -p joidy -f docker-compose.monitoring.yml up -d
+```
+
+It must run with the same project name as the app (`joidy` by default) so
+that Prometheus and Grafana share the stack's default network and can
+resolve the services by name.
+
+URLs:
+- Prometheus: http://localhost:9090
+- Grafana: http://localhost:3001 (user `admin`, password =
+  `GRAFANA_ADMIN_PASSWORD` from your `.env`)
+
+Prometheus scrapes `/metrics` from `api:8000`, `ai-service:8002`, and
+`worker:8001` (see `monitoring/prometheus.yml`).
+
+## Grafana
+
+1. Log in with `admin` and your `GRAFANA_ADMIN_PASSWORD`.
+2. The Prometheus datasource (`http://prometheus:9090`) is provisioned
+   automatically from `monitoring/grafana/provisioning`.
+3. Import a dashboard for FastAPI or create panels with the metrics above.

@@ -1,0 +1,154 @@
+---
+title: "Internationalization (i18n)"
+description: "The Joidy UI is translated into Spanish (es, the default language) and English (en) with svelte-i18n v4 (dependency in frontend/package.json). This guide…"
+---
+The Joidy UI is translated into **Spanish** (`es`, the default language) and
+**English** (`en`) with [`svelte-i18n`](https://github.com/kaisermann/svelte-i18n) v4
+(dependency in `frontend/package.json`). This guide describes the actual
+implementation and the workflow for adding texts or languages.
+
+## Architecture
+
+| Piece | Location | Role |
+|-------|-----------|-----|
+| Catalogs | `frontend/src/locales/<lang>/common.json` | One directory per language; all text lives in `common.json` |
+| Initialization | `frontend/src/lib/i18n.ts` | `initI18n()`: `addMessages` + `init`, `SUPPORTED_LOCALES`, `DEFAULT_LOCALE`, `mapToSupportedLocale()` |
+| Language store | `frontend/src/lib/stores/locale.ts` | Full BCP-47 tag (`es-CL`), persisted in `localStorage` (`joidy:locale`); syncs `<html lang>` |
+| Selector | `frontend/src/lib/components/SettingsAppearance.svelte` | `LANGUAGE_OPTIONS` in Settings → Appearance |
+| Startup | `frontend/src/routes/+layout.svelte` | Calls `initI18n()` once |
+| Tests | `frontend/vitest.setup.ts` | Calls `initI18n()` so components with `$t()` render in Vitest (#618) |
+
+There is no `frontend/src/lib/i18n/` or a store of its own: the translation
+store is `svelte-i18n`'s.
+
+### Initialization and fallback
+
+`initI18n()` (idempotent):
+
+1. Registers the bundled catalogs with `addMessages('es', esCommon)` and
+   `addMessages('en', enCommon)` (statically imported, no lazy loading).
+2. Calls `init({ fallbackLocale: DEFAULT_LOCALE, initialLocale })`, where
+   `DEFAULT_LOCALE = 'es'` and `initialLocale` is the language store value
+   mapped with `mapToSupportedLocale()`.
+3. Subscribes to `stores/locale`: every change (e.g. `setLocale('en')` from
+   Settings) propagates to `svelte-i18n`.
+
+`mapToSupportedLocale()` reduces the BCP-47 tag to its base language
+(`es-CL` → `es`, `en-US` → `en`); an unsupported language falls back to
+`DEFAULT_LOCALE`. The full tag is kept in `stores/locale` for
+date/number formatting with `Intl` (`getLocale()`).
+
+If a key is missing in the active language, `svelte-i18n` uses the one from
+`fallbackLocale` (`es`); if it does not exist there either, it returns the
+key id (e.g. `notesPage.foo`) and emits a console warning.
+
+The initial language is `es-CL` unless the user has chosen another:
+detection via `navigator.language` is deliberately disabled (see the
+comment in `detectLocale()`, #560/#572).
+
+## Key conventions
+
+- Keys are **nested**: the first level is a per-page or per-component
+  namespace in camelCase (`notesPage`, `goalCard`, `streakHeatmap`,
+  `settings`, …) accessed with dot notation: `$t('noteCard.select')`.
+- Shared texts (Save, Cancel, Close…) go in `common.*`; navigation
+  labels in `nav.*`.
+- Pages use the `Page` suffix (`goalsPage`, `notesPage`) to avoid clashing
+  with the namespace of the homonymous component.
+- Arrays are also addressable by index:
+  `$t(`calendar.months.$\{m}`)`.
+- `en/common.json` and `es/common.json` must have **exactly the same
+  set of keys**.
+- Brace interpolation: `"Seleccionar nota {title}"` + `{ values: { title } }`.
+  Messages are compiled with ICU MessageFormat, so plurals can also be used
+  (`{count, plural, one {# nota} other {# notas}}`).
+
+## Usage
+
+### In Svelte components
+
+The convention is to import `t`; `_` is an equivalent alias
+that appears in some files — use `t` in new code.
+
+```svelte
+<script lang="ts">
+  import { t } from 'svelte-i18n';
+
+  const { title }: { title: string } = $props();
+</script>
+
+<h1>{$t('notesPage.createNote')}</h1>
+<button aria-label={$t('noteCard.select', { values: { title } })}>
+  {$t('common.save')}
+</button>
+```
+
+`$t` is reactive: changing the language in Settings re-renders the text.
+For derived values in `<script>`, depend on `$t` inside `$derived`
+(e.g. `const navItems = $derived(buildNavItems($t));` in `+layout.svelte`).
+
+### In `.ts` modules
+
+Outside components, read the current formatter with `get`:
+
+```ts
+import { get } from 'svelte/store';
+import { t } from 'svelte-i18n';
+
+const message = get(t)('sync.syncedManyFromVault', { values: { count: 3 } });
+```
+
+Pattern used in `lib/services/websocketClient.ts`, `globalErrors.ts`,
+`pwaPrompts.ts`, etc. The result is not reactive: evaluate it at the moment
+of showing the text, not when loading the module.
+
+## Adding a new key
+
+1. Choose the namespace of the component/page (or `common` if generic).
+2. Add the key in **both** files:
+
+   ```json
+   // frontend/src/locales/es/common.json
+   { "notesPage": { "emptyHint": "Crea tu primera nota con {shortcut}" } }
+   ```
+
+   ```json
+   // frontend/src/locales/en/common.json
+   { "notesPage": { "emptyHint": "Create your first note with {shortcut}" } }
+   ```
+
+3. Use it with `$t('notesPage.emptyHint', { values: { shortcut: 'Ctrl+N' } })`.
+4. Verify: `cd frontend && npm run check && npm run test:run`.
+
+When deleting or renaming a text, remove the key from **both** catalogs:
+orphan keys (with no `$t(...)` using them) are i18n debt and make
+translating harder. See #1991 for the pending orphan-key cleanup.
+
+## Adding a language
+
+Example with Portuguese (`pt`):
+
+1. Copy `frontend/src/locales/en/common.json` to
+   `frontend/src/locales/<lang>/common.json` (e.g. `pt/common.json`) and translate all values (without
+   changing the keys).
+2. In `frontend/src/lib/i18n.ts`:
+   - import the catalog: `import ptCommon from '../locales/pt/common.json';`
+   - add `'pt'` to `SUPPORTED_LOCALES`;
+   - register `addMessages('pt', ptCommon);` inside `initI18n()`.
+3. Add `{ value: 'pt', label: 'Português' }` to `LANGUAGE_OPTIONS` in
+   `frontend/src/lib/components/SettingsAppearance.svelte`.
+4. `npm run check` validates that `SupportedLocale` and the selector options
+   remain consistent.
+
+## Text conventions
+
+- Do not concatenate strings: use full templates with interpolation
+  (`"{count} notas"`, not `count + ' notas'`), so each language can
+  reorder the words.
+- Do not hardcode dates or numbers: use `Intl.DateTimeFormat`,
+  `Intl.RelativeTimeFormat` or `Intl.NumberFormat` with `getLocale()` from
+  `$lib/stores/locale`.
+- Screen reader texts (`aria-label`, `.sr-only`) are also translated with
+  `$t`.
+- In the backend, keep error messages simple and free of confusing
+  placeholders to make them easier to translate.

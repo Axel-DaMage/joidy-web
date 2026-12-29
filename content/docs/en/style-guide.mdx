@@ -1,0 +1,70 @@
+---
+title: "Style Guide"
+description: "This guide defines the code conventions that keep Joidy consistent across frontend and backend."
+---
+This guide defines the code conventions that keep Joidy consistent across frontend and backend.
+
+## Backend (Python / FastAPI)
+
+- Use **type hints** on function parameters and return values.
+- Prefer `pathlib.Path` over string path manipulation.
+- Variable and function names use `snake_case`.
+- Class names use `PascalCase`.
+- Constants use `SCREAMING_SNAKE_CASE`.
+- Keep business logic in `services/` and endpoints in `routers/`.
+- Use `Pydantic` for configuration validation and request/response models.
+- Use `SQLAlchemy` with declarative mapping for models.
+- Handle errors with `HTTPException` and appropriate status codes.
+- Tests use `pytest` and FastAPI's `TestClient`.
+
+## Frontend (SvelteKit / TypeScript)
+
+- Use `Svelte 5 runes` (`$state`, `$derived`, `$effect`) for reactivity.
+- Declare explicit types on props and stores.
+- Organize imports: external libraries first, then `$lib/` internals, then relative components.
+- Use `PascalCase` for component file names (`ModalDialog.svelte`, `GoalCard.svelte`).
+- Keep components small and focused.
+- Accessibility: include `aria-label`, `role`, and keyboard handling in interactive components.
+- CSS: use the variables defined in `app.css` for colors, spacing, and shadows.
+
+## Commits
+
+- Use descriptive prefixes: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`.
+- Write the title in the imperative mood: "add X", "fix Y", "update Z".
+- Reference the related issue: `Relates to #123`.
+
+## Pull Requests
+
+- Keep each PR focused on a single change.
+- Update documentation if the change affects architecture or usage.
+- Make sure CI passes before requesting review.
+
+## Visual identity (brand tokens)
+
+Joidy's identity is deliberately austere: a black canvas, white
+typography, and a single emerald green accent. It is the same identity
+as the [joidy-web](https://joidy-web.vercel.app/) site. No gradients, no
+illustrations, no walls of badges.
+
+| Token | Value | Use |
+|-------|-------|-----|
+| Background | `#000000` pure black | base / canvas |
+| Foreground | `#ffffff` white | base text |
+| Neutral borders | `#1a1a1a` / `#222222` / `#333333` | dividers, subtle outlines |
+| Primary accent | emerald `#34d399` / `#10b981` | links, highlights, brand |
+| Semantic accents | red-400 `#f87171` error, amber-400 `#fbbf24` warning | only with semantic meaning, sparingly |
+| Typography | Inter (sans) + Fira Code / JetBrains Mono | sans for text, mono for code/terminal |
+
+### Application rules
+
+- Brand assets live in `docs/assets/` (SVG preferred, compressed PNG
+  <200 KB). Never put images in the repo root.
+- Badges (shields.io): `flat` style, `labelColor=000000`, accent
+  `color=10b981`. Keep the count minimal — CI, release, license.
+- In GitHub markdown, only the HTML that GitHub renders can be used:
+  `<picture>`, `<table>`, `<img>`, `<p align>`. No external CSS or scripts.
+- New UI screenshots go in `docs/assets/` and are presented framed or
+  centered over a black background.
+- Restraint is part of the brand: do not place banners on every
+  document; the header treatment is reserved for the README,
+  `docs/index.md`, and high-traffic documents.

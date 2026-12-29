@@ -1,0 +1,605 @@
+---
+title: "Referencia de la API de Joidy"
+description: "Este documento cubre las convenciones transversales (auth, códigos de estado,"
+---
+## Metadata
+
+```yaml
+version: 2.4.4
+base_url: http://localhost:8000
+docs_url: http://localhost:8000/docs      # Swagger UI (disabled when APP_ENV=production)
+redoc_url: http://localhost:8000/redoc
+openapi_url: http://localhost:8000/openapi.json
+framework: FastAPI
+language: Python 3.12
+```
+
+Este documento cubre a mano las convenciones transversales (auth, códigos de
+estado, errores, rate limiting). El índice de endpoints de la sección 2 está
+**generado** a partir del esquema OpenAPI de la app, y los esquemas completos
+de request/response solo viven en la documentación OpenAPI interactiva en
+`/docs` — no se duplican aquí.
+
+---
+
+## 1. Autenticación
+
+**Todos los endpoints requieren autenticación JWT (Bearer token) salvo los
+listados abajo.** Los tokens se obtienen de `POST /auth/login` (se refrescan
+vía `POST /auth/refresh`) y se envían como `Authorization: Bearer <token>`. En
+desarrollo sin `AUTH_PASSWORD` configurado, la auth se omite solo para
+clientes loopback; en producción siempre se requiere un token válido.
+
+Endpoints sin JWT de usuario (la columna `Auth` muestra `No`):
+
+| Endpoints | Cómo se autentican |
+|-----------|--------------------|
+| `GET /`, `GET /health`, `GET /health/ready`, `GET /health/cache` | Públicos |
+| `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/status` | Públicos (credenciales / refresh token en el body) |
+| `GET /config/setup-status`, `POST /config/setup` | Públicos; el setup solo se permite mientras no haya contraseña configurada |
+| `GET /integrations/{google,strava,spotify}/callback`, `GET /integrations/gmail/accounts/callback` | Redirecciones OAuth del navegador, verificadas por el parámetro `state` firmado |
+| `POST /integrations/github/webhook` | `X-Hub-Signature-256` HMAC |
+| `GET`/`POST /integrations/strava/webhook` | Token de verificación de la suscripción de Strava |
+| `POST /telegram/webhook` | Header secret-token de Telegram |
+| `POST /webhook/obsidian` | Secreto compartido, fallback a JWT |
+| `WS /ws` | Parámetro query `token` (las rutas WebSocket no están en el esquema OpenAPI) |
+
+Las rutas bajo `/notes` y `/vault` también aceptan el `INTERNAL_API_TOKEN`
+del worker como Bearer token en lugar de un JWT de usuario.
+
+---
+
+## 2. Endpoints
+
+Generado por `api/scripts/gen_api_reference.py` a partir de `app.openapi()`;
+`tests/test_api_reference_doc.py` hace fallar CI cuando esta sección queda
+desactualizada. Tras añadir o cambiar una ruta, ejecuta:
+
+```bash
+make api-docs      # or: cd api && python scripts/gen_api_reference.py
+```
+
+Columnas: `Auth` es `JWT` cuando la ruta requiere un Bearer token (ver la
+sección 1 para las excepciones); `Query` lista los parámetros query;
+`Body`/`Response` nombran el esquema Pydantic cuando la ruta declara uno (`—`
+significa un objeto JSON sin tipar o sin body — consulta `/docs`); un status
+de éxito distinto de 200 se muestra entre paréntesis. Las rutas
+`/system/power/*` distintas de `GET /system/power/status` solo existen cuando
+`POWER_MANAGEMENT_ENABLED=true` (el overlay `docker-compose.power.yml`).
+
+<!-- BEGIN GENERATED ENDPOINTS (api/scripts/gen_api_reference.py) -->
+<!-- Do not edit by hand: run `make api-docs` to regenerate. -->
+
+289 operaciones en 38 grupos (agrupadas por tag de OpenAPI; integraciones por
+proveedor).
+
+### core
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/health` | No | Liveness + chequeo básico de dependencias. | — | — | — |
+| GET | `/health/ready` | No | Health check completo para orquestación (Kubernetes, Docker). | — | — | — |
+| GET | `/health/cache` | No | Métricas de rendimiento de caché para monitorización. | — | — | — |
+| GET | `/debug` | JWT | Endpoint de depuración con información de diagnóstico segura. | — | — | — |
+| GET | `/` | No | Raíz | — | — | — |
+
+### achievements
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/achievements/` | JWT | Lista los logros desbloqueados por el usuario autenticado. | — | — | — |
+| POST | `/achievements/unlock` | JWT | Desbloquea un logro (idempotente — reenviar una clave es un no-op). | — | `AchievementUnlock` | — |
+
+### ai
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| POST | `/ai/classify` | JWT | Clasificar | — | `ClassifyRequest` | — |
+| GET | `/ai/usage` | JWT | Uso | — | — | — |
+| POST | `/ai/cluster` | JWT | Agrupa notas por similitud semántica vía el ai-service (#393). | `eps`, `min_samples`, `max_notes` | — | — |
+| POST | `/ai/daily-recap` | JWT | Genera un resumen diario con IA a partir de la actividad del día (#354). | `target_date` | — | — |
+| POST | `/ai/chat` | JWT | Endpoint de asistente de IA conversacional (#1131). | — | `ChatRequest` | — |
+| POST | `/ai/chat/stream` | JWT | Variante streaming de /chat (#1131): hace de proxy del stream SSE del ai-service. | — | `ChatRequest` | — |
+| GET | `/ai/chat/history` | JWT | Devuelve la sesión de chat más reciente del usuario para que la UI pueda restaurar la conversación entre recargas (#1131 AC2). | — | — | — |
+| DELETE | `/ai/chat/history` | JWT | Elimina todas las sesiones de chat del usuario (la acción «limpiar conversación» de la UI). | — | — | — |
+| POST | `/ai/plan-suggest` | JWT | Sugerencias de planificación con IA (#1237): encaja tareas abiertas entre bloques ocupados. | — | `PlanSuggestRequest` | — |
+
+### analytics
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/analytics/dashboard` | JWT | Dashboard de analíticas unificado: sistema + actividad + ánimo + uso de IA + resumen de uso. | `days` | — | — |
+| GET | `/analytics/overview` | JWT | Vista general holística de analíticas de los últimos `days` días (#1499). | `days` | — | — |
+| GET | `/analytics/github` | JWT | Actividad semanal de GitHub (últimas 12 semanas ISO) para la página de analíticas. | — | — | — |
+| POST | `/analytics/track` | JWT | Registra un evento de uso desde el frontend (solo foreground). | — | `TrackRequest` | — |
+| GET | `/analytics/usage` | JWT | Resumen agregado de uso interno de los últimos `days` días. | `days` | — | — |
+
+### auth
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| POST | `/auth/login` | No | Endpoint de login simple. | — | `LoginRequest` | `TokenResponse` |
+| POST | `/auth/refresh` | No | Intercambia un refresh token válido por un nuevo par de tokens (#1285, #1457). | — | `RefreshRequest` | `TokenResponse` |
+| POST | `/auth/logout` | No | Invalida la familia de refresh tokens activa (#1457). | — | `LogoutRequest` | — |
+| GET | `/auth/status` | No | Comprueba si la autenticación está configurada. | — | — | — |
+
+### calendar
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/calendar/tasks` | JWT | Listar tareas | `start`, `end`, `date`, `unscheduled`, `limit`, `offset` | — | `list[CalendarTaskOut]` |
+| POST | `/calendar/tasks` | JWT | Crear tarea | — | `CalendarTaskCreate` | `CalendarTaskOut` (201) |
+| GET | `/calendar/tasks/execution-queue` | JWT | Tareas abiertas para `date` (default: hoy) en orden de ejecución (#1234). | `date` | — | `list[CalendarTaskOut]` |
+| PATCH | `/calendar/tasks/{task_id}` | JWT | Actualizar tarea | — | `CalendarTaskUpdate` | `CalendarTaskOut` |
+| DELETE | `/calendar/tasks/{task_id}` | JWT | Eliminar tarea | — | — | (204) |
+| POST | `/calendar/tasks/{task_id}/done` | JWT | Alternar estado done | — | — | `CalendarTaskOut` |
+| POST | `/calendar/tasks/{task_id}/duplicate` | JWT | Clona una tarea en una fila JOIDY nueva (#1658). | — | `CalendarTaskDuplicateIn \| None` | `CalendarTaskOut` (201) |
+| GET | `/calendar/day-metrics` | JWT | Agrega métricas Joidy por día sobre `[start, end]` (#1658). | `start`, `end` | — | `list[DayMetrics]` |
+
+### collaboration
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/notes/shared/{share_token}` | No | Resuelve un share token a su nota y rol de colaborador. | — | — | — |
+| GET | `/notes/{note_id}/collaborators` | JWT | Lista los usuarios que están editando `note_id` en la sala Yjs. | — | — | — |
+| GET | `/notes/{note_id}/shares` | JWT | Lista los enlaces de compartición y permisos de `note_id`. | — | — | — |
+| POST | `/notes/{note_id}/shares` | JWT | Crea un enlace de compartición de colaborador para `note_id`. | — | `ShareCreateIn` | (201) |
+| PATCH | `/notes/{note_id}/shares/{share_id}` | JWT | Actualiza el rol, la etiqueta o la expiración de un enlace de compartición. | — | `ShareUpdateIn` | — |
+| DELETE | `/notes/{note_id}/shares/{share_id}` | JWT | Revoca un enlace de compartición de colaborador. | — | — | — |
+
+### collaboration-internal
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| POST | `/internal/collab/notes/{note_id}/authorize` | No | Autoriza un cliente WebSocket de Yjs y devuelve su rol y perfil de usuario. | — | `CollabAuthorizeIn` | — |
+| GET | `/internal/collab/notes/{note_id}/crdt` | No | Devuelve el estado CRDT de Yjs persistido y el contenido Markdown de `note_id`. | — | — | — |
+| PUT | `/internal/collab/notes/{note_id}/crdt` | No | Persiste el estado CRDT de Yjs actualizado y el Markdown derivado en `notes`. | — | `CrdtPersistIn` | — |
+
+### config
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/config` | JWT | Obtener config | — | — | `ConfigResponse` |
+| POST | `/config` | JWT | Actualizar config | — | `ConfigUpdate` | — |
+| GET | `/config/keys` | JWT | Obtener claves disponibles | — | — | — |
+| GET | `/config/gamification` | JWT | Obtener config de gamificación | — | — | `GamificationConfig` |
+| GET | `/config/setup-status` | No | Estado del setup | — | — | — |
+| POST | `/config/setup` | No | Ejecutar setup | — | `SetupRequest` | — |
+
+### export
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/export/notes/markdown` | JWT | Exporta todas las notas como un único archivo markdown. | — | — | — |
+| GET | `/export/notes/html` | JWT | Exporta todas las notas como un único archivo HTML. | — | — | — |
+| GET | `/export/notes/zip` | JWT | Exporta todas las notas como archivos markdown individuales en un ZIP. | — | — | — |
+
+### focus
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/focus/sessions` | JWT | Historial de sesiones, las más nuevas primero. Los conteos viajan como headers (#579). | `limit`, `offset` | — | — |
+| POST | `/focus/sessions` | JWT | Inicia (o reobtiene idempotentemente) una sesión de focus. | — | `SessionStart` | — |
+| POST | `/focus/sessions/{session_id}/events` | JWT | Registra un evento de distracción/regreso/heartbeat; insiste con avisos ante distracciones. | — | `FocusEventIn` | — |
+| POST | `/focus/sessions/{session_id}/finish` | JWT | Cierra una sesión. Las finalizaciones limpias otorgan XP `focus_clean_session`. | — | `SessionFinish` | — |
+| GET | `/focus/stats` | JWT | Estadísticas de focus agregadas: totales, racha, heatmap por día, mejores horas. | — | — | — |
+| GET | `/focus/rules` | JWT | El ruleset del usuario — creado con el default open-work si no existe. | — | — | — |
+| PUT | `/focus/rules` | JWT | Reemplaza el ruleset tras validación determinista. | — | `RuleSetUpdate` | — |
+| GET | `/focus/rules/presets` | JWT | Presets deterministas: deep-work, study, open-work. | — | — | — |
+| GET | `/focus/rules/export` | JWT | Exporta el ruleset como documento JSON versionado portable. | — | — | — |
+| POST | `/focus/rules/import` | JWT | Importa un documento de ruleset — body acotado, validación estricta. | — | — | — |
+
+### folders
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/folders/` | JWT | Listar carpetas | — | — | — |
+| POST | `/folders/` | JWT | Crear carpeta | — | `FolderCreate` | — |
+| DELETE | `/folders/{path}` | JWT | Eliminar carpeta | — | — | — |
+
+### gamification
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/gamification/stats` | JWT | Obtener estadísticas | — | — | — |
+| GET | `/gamification/streak-history` | JWT | Obtener historial de racha | `days` | — | — |
+| GET | `/gamification/recent-events` | JWT | Obtener eventos recientes | `limit` | — | — |
+| POST | `/gamification/ping` | JWT | Se llama cuando el usuario abre la app — otorga el XP diario si aún no se hizo hoy. | — | — | — |
+| POST | `/gamification/pomodoro` | JWT | Otorga XP por una sesión de focus COMPLETADA. | — | `PomodoroCompleteRequest` | — |
+| POST | `/gamification/streak/freeze` | JWT | Gasta un streak freeze almacenado para cubrir el día lógico actual (#1828). | — | — | — |
+
+### goals
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/goals/` | JWT | Listar objetivos | `skip`, `limit`, `state`, `context` | — | — |
+| POST | `/goals/` | JWT | Crear objetivo | — | `GoalCreate` | (201) |
+| GET | `/goals/streak` | JWT | Racha de objetivos | — | — | — |
+| GET | `/goals/{goal_id}` | JWT | Obtener objetivo | — | — | — |
+| PUT | `/goals/{goal_id}` | JWT | Actualizar objetivo | — | `GoalUpdate` | — |
+| DELETE | `/goals/{goal_id}` | JWT | Eliminar objetivo | — | — | (204) |
+| PATCH | `/goals/sort` | JWT | Ordenar objetivos | — | `GoalSortRequest` | — |
+| GET | `/goals/execution-queue` | JWT | Cola del modo ejecución (#1198). | `context` | — | — |
+| GET | `/goals/review/status` | JWT | Estado de revisión de objetivos | — | — | — |
+| PUT | `/goals/review/settings` | JWT | Configuración de revisión de objetivos | — | `GoalReviewSettingsUpdate` | — |
+| POST | `/goals/review/decision` | JWT | Decisión de revisión de objetivo | — | `GoalReviewDecision` | — |
+| POST | `/goals/review/complete` | JWT | Completar revisión de objetivos | — | `GoalReviewComplete` | — |
+| POST | `/goals/{goal_id}/pause` | JWT | ACTIVE → PAUSED: saca el objetivo de la cola de ejecución y de todos los listados activos sin cancelarlo (#1817). | — | — | — |
+| POST | `/goals/{goal_id}/resume` | JWT | PAUSED → ACTIVE (#1817). | — | — | — |
+| GET | `/goals/{goal_id}/content` | JWT | Obtener contenido del objetivo | — | — | — |
+| POST | `/goals/{goal_id}/content` | JWT | Guardar contenido del objetivo | — | `GoalContent` | — |
+| POST | `/goals/{goal_id}/complete` | JWT | Completar objetivo | — | — | — |
+| POST | `/goals/{goal_id}/fail` | JWT | Marcar objetivo como fallido | — | — | — |
+| POST | `/goals/{goal_id}/resolve-removal` | JWT | Resolver eliminación | — | `ResolveRemoval` | — |
+
+### inbox
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/inbox` | JWT | Inbox unificado: ítems fusionados de las tres fuentes, cada uno con su(s) origen(es). | — | — | — |
+| POST | `/inbox/triage` | JWT | Aplica una acción de triage a un único ítem del inbox. Los ítems no tocados permanecen. | — | `TriageRequest` | — |
+
+### integrations/contacts
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/integrations/contacts/status` | JWT | Estado de conexión más capacidad de scope de lectura/escritura de contactos. | — | — | `ContactsStatusOut` |
+| GET | `/integrations/contacts/groups` | JWT | Lista los grupos de contactos de Google (resource names `contactGroups/{id}`). | `page_size`, `page_token` | — | `ContactGroupListOut` |
+| GET | `/integrations/contacts/` | JWT | Lista contactos, opcionalmente filtrados por búsqueda o grupo de contactos. | `q`, `query`, `group`, `page_size`, `page_token` | — | `ContactListOut` |
+| POST | `/integrations/contacts/` | JWT | Crea un contacto de Google (requiere el scope de escritura `contacts`). | — | `ContactWriteIn` | `ContactOut` |
+| GET | `/integrations/contacts` | JWT | Lista contactos, opcionalmente filtrados por búsqueda o grupo de contactos. | `q`, `query`, `group`, `page_size`, `page_token` | — | `ContactListOut` |
+| POST | `/integrations/contacts` | JWT | Crea un contacto de Google (requiere el scope de escritura `contacts`). | — | `ContactWriteIn` | `ContactOut` |
+| GET | `/integrations/contacts/{resource_name}` | JWT | Detalle de contacto. `resource_name` es `people/{id}` (path URL-encoded). | — | — | `ContactOut` |
+| PUT | `/integrations/contacts/{resource_name}` | JWT | Actualiza un contacto — las secciones provistas reemplazan completamente las almacenadas. | — | `ContactWriteIn` | `ContactOut` |
+| DELETE | `/integrations/contacts/{resource_name}` | JWT | Elimina un contacto. | — | — | — |
+
+### integrations/github
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| POST | `/integrations/github/webhook` | No | Recibe eventos webhook de GitHub. | — | — | — |
+| GET | `/integrations/github/status` | JWT | Estado de GitHub | — | — | — |
+| GET | `/integrations/github/user` | JWT | Obtener usuario actual | — | — | — |
+| GET | `/integrations/github/repos` | JWT | Listar repos | `page`, `per_page`, `sort`, `is_dark` | — | — |
+| GET | `/integrations/github/repos/{owner}/{repo}` | JWT | Obtener repo | — | — | — |
+| GET | `/integrations/github/repos/db` | JWT | Listar repos en DB | `limit`, `offset` | — | — |
+| POST | `/integrations/github/repos/db` | JWT | Añadir repo a DB | `full_name` | — | — |
+| DELETE | `/integrations/github/repos/db/{repo_id}` | JWT | Eliminar repo de DB | — | — | — |
+| GET | `/integrations/github/orgs` | JWT | Lista las organizaciones a las que pertenece el usuario de GitHub autenticado. | — | — | — |
+| GET | `/integrations/github/orgs/{org}` | JWT | Detalles de una organización. | — | — | — |
+| GET | `/integrations/github/orgs/{org}/repos` | JWT | Repos de una org — mismo formato de repo que `GET /repos`, paginación pass-through. | `page`, `per_page`, `type`, `sort`, `is_dark` | — | — |
+| GET | `/integrations/github/orgs/{org}/repos/{repo}/branches` | JWT | Lista de branches de un repo de org. | `page`, `per_page` | — | — |
+| POST | `/integrations/github/vault/init-repo` | JWT | Crea un repo de GitHub, inicializa git en el vault, commitea y hace push (#770). | — | `InitVaultRepoRequest` | — |
+| GET | `/integrations/github/issues` | JWT | Obtener mis issues | `state`, `per_page`, `filter` | — | — |
+| GET | `/integrations/github/pulls` | JWT | Obtener mis pulls | `state`, `per_page`, `filter` | — | — |
+| GET | `/integrations/github/activity` | JWT | PRs/issues que cambiaron de estado (closed/merged) en o después de `since`. | `since` | — | — |
+| GET | `/integrations/github/repos/{owner}/{repo}/issues` | JWT | Obtener issues del repo | `state`, `per_page` | — | — |
+| POST | `/integrations/github/repos/{owner}/{repo}/issues` | JWT | Crear issue | — | `CreateIssueRequest` | — |
+| GET | `/integrations/github/repos/{owner}/{repo}/issues/{issue_number}` | JWT | Obtener issue | — | — | — |
+| PATCH | `/integrations/github/repos/{owner}/{repo}/issues/{issue_number}` | JWT | Actualizar issue | `title`, `body`, `state`, `labels` | — | — |
+| POST | `/integrations/github/repos/{owner}/{repo}/issues/{issue_number}/close` | JWT | Cerrar issue | — | — | — |
+| GET | `/integrations/github/repos/{owner}/{repo}/issues/{issue_number}/comments` | JWT | Obtener comentarios | — | — | — |
+| POST | `/integrations/github/repos/{owner}/{repo}/issues/{issue_number}/comments` | JWT | Añadir comentario | — | `CreateCommentRequest` | — |
+| GET | `/integrations/github/repos/{owner}/{repo}/pulls` | JWT | Obtener pulls | `state`, `per_page` | — | — |
+| GET | `/integrations/github/repos/{owner}/{repo}/commits` | JWT | Obtener commits | `per_page`, `sha` | — | — |
+| GET | `/integrations/github/db/items` | JWT | Obtener ítems en DB | `repo_id`, `goal_id`, `limit`, `offset` | — | — |
+| POST | `/integrations/github/db/items/{item_id}/link-goal` | JWT | Vincular objetivo | `goal_id` | — | — |
+| DELETE | `/integrations/github/db/items/{item_id}/link-goal` | JWT | Desvincular objetivo | — | — | — |
+| GET | `/integrations/github/db/events` | JWT | Obtener eventos | `repo_id`, `limit` | — | — |
+| POST | `/integrations/github/sync/repo/{repo_id}` | JWT | Sincronizar repo | — | — | — |
+| GET | `/integrations/github/oauth/device/start` | JWT | Inicia el Device Flow de OAuth para GitHub. Retorna el device_code y user_code para que el usuario autorice. | — | — | — |
+| POST | `/integrations/github/oauth/device/polling` | JWT | Hace polling del device_code para obtener el token de acceso. El usuario debe autorizar en otro dispositivo primero. | — | `DevicePollRequest` | — |
+| GET | `/integrations/github/oauth/web/start` | JWT | Inicia el Web Flow de OAuth para GitHub. Redirige al usuario a la página de autorización de GitHub. Tras autorizar, GitHub redirige a la URL configurada (github_oauth_web_url). | — | — | — |
+| GET | `/integrations/github/oauth/callback` | JWT | Endpoint de callback para el Web Flow de GitHub OAuth. GitHub redirige aquí tras la autorización del usuario. Intercambia el código por un access_token, que se persiste en GITHUB_TOKEN en el servidor — nunca se devuelve al navegador (#2144). | `code`, `state`, `error` | — | — |
+| POST | `/integrations/github/oauth/revoke` | JWT | Revoca el token de acceso GitHub configurado. | — | `RevokeTokenRequest \| None` | — |
+| GET | `/integrations/github/oauth/scopes` | JWT | Lista los scopes solicitados durante OAuth (incluye read:org, #766). | — | — | — |
+
+### integrations/gmail
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/integrations/gmail/accounts/callback` | No | Callback OAuth de redirección de navegador para un buzón gmail adicional — montado en `callback_router` (sin JWT): la redirección no lleva header Authorization, la protección es el `state` firmado (#1280). | `code`, `error`, `state` | — | — |
+| GET | `/integrations/gmail/status` | JWT | Estado de conexión, flags de scope por capacidad y registro de watch. | `account_id` | — | `GmailStatusOut` |
+| GET | `/integrations/gmail/accounts` | JWT | Buzones gmail conectados — cada uno lleva sus propias credenciales, cursor de sync y estado de watch. Las credenciales nunca se serializan. | — | — | `list[EmailAccountOut]` |
+| GET | `/integrations/gmail/accounts/auth` | JWT | URL de consentimiento OAuth para conectar un buzón gmail ADICIONAL. | — | — | `GmailAuthUrl` |
+| PATCH | `/integrations/gmail/accounts/{account_id}` | JWT | Renombra o activa/desactiva un buzón conectado. | — | `EmailAccountPatchIn` | `EmailAccountOut` |
+| DELETE | `/integrations/gmail/accounts/{account_id}` | JWT | Desconecta un buzón: elimina la fila de la cuenta y sus credenciales. | — | — | (204) |
+| GET | `/integrations/gmail/messages` | JWT | Lista resúmenes de mensajes. `q` acepta operadores de búsqueda de Gmail; `since` es el filtro incremental apto para polling (mapea a `after:<epoch>`). `account_id` limita la llamada a las credenciales de un buzón conectado. | `q`, `since`, `label_ids`, `max_results`, `page_token`, `account_id` | — | `GmailMessageListOut` |
+| GET | `/integrations/gmail/labels` | JWT | Etiquetas del buzón (sistema + usuario) con contadores de mensajes/no leídos — la fuente de datos para el rail izquierdo del buzón del cliente (#2090). | `account_id` | — | `list[GmailLabelOut]` |
+| POST | `/integrations/gmail/messages/send` | JWT | Compone y envía un email (RFC822 construido en el servidor; adjuntos base64 opcionales hasta los límites configurados). `account_id` envía desde la concesión propia de ese buzón (#1659). | `account_id` | `GmailSendIn` | `GmailSendOut` |
+| GET | `/integrations/gmail/messages/{message_id}` | JWT | Detalle completo del mensaje: headers, cuerpos text/html, metadata de adjuntos. | `account_id` | — | `GmailMessageOut` |
+| GET | `/integrations/gmail/messages/{message_id}/attachments/{attachment_id}` | JWT | Descarga un adjunto como base64 estándar (JSON). Empareja `attachment_id` con la metadata `attachments[]` del mensaje para el nombre de archivo/mime type. | `account_id` | — | `GmailAttachmentDownloadOut` |
+| POST | `/integrations/gmail/messages/{message_id}/archive` | JWT | Archivar: quita la etiqueta INBOX. | `account_id` | — | `GmailMessageActionOut` |
+| POST | `/integrations/gmail/messages/{message_id}/trash` | JWT | Mover a la papelera: añade TRASH, quita INBOX. | `account_id` | — | `GmailMessageActionOut` |
+| POST | `/integrations/gmail/messages/{message_id}/untrash` | JWT | Restaurar de la papelera: quita TRASH, reañade INBOX. | `account_id` | — | `GmailMessageActionOut` |
+| POST | `/integrations/gmail/messages/{message_id}/read` | JWT | Marcar como leído: quita la etiqueta UNREAD. | `account_id` | — | `GmailMessageActionOut` |
+| POST | `/integrations/gmail/messages/{message_id}/unread` | JWT | Marcar como no leído: añade la etiqueta UNREAD. | `account_id` | — | `GmailMessageActionOut` |
+| POST | `/integrations/gmail/messages/{message_id}/star` | JWT | Destacar: añade la etiqueta STARRED. | `account_id` | — | `GmailMessageActionOut` |
+| POST | `/integrations/gmail/messages/{message_id}/unstar` | JWT | Quitar destaque: quita la etiqueta STARRED. | `account_id` | — | `GmailMessageActionOut` |
+| GET | `/integrations/gmail/watch` | JWT | Indica si push está configurado más el último registro de watch (si existe). | `account_id` | — | `GmailWatchStatusOut` |
+| POST | `/integrations/gmail/watch` | JWT | Registra notificaciones push de Gmail en el topic Pub/Sub configurado — por cuenta cuando se da `account_id` (#1659): el registro y su cursor historyId quedan en `watch_state`/`sync_cursor` de esa fila. | `label_ids`, `account_id` | — | `GmailWatchOut` |
+| DELETE | `/integrations/gmail/watch` | JWT | Detiene las notificaciones push (users.stop) y limpia el estado almacenado. | `account_id` | — | `GmailWatchStopOut` |
+| GET | `/integrations/gmail/history` | JWT | Cambios incrementales del buzón desde `start_history_id` — la contraparte de polling de users.watch para detectar correo nuevo. | `start_history_id`, `page_token`, `max_results`, `label_id`, `account_id` | — | `GmailHistoryOut` |
+
+### integrations/google
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/integrations/google/auth` | JWT | Devuelve la URL de consentimiento OAuth de Google con un `state` CSRF firmado (#1280). | — | — | `GoogleAuthUrl` |
+| GET | `/integrations/google/callback` | No | Maneja el callback OAuth de Google. | `code`, `error`, `state` | — | — |
+| GET | `/integrations/google/status` | JWT | Comprueba si la integración de Google puede producir un access token usable. | — | — | — |
+| POST | `/integrations/google/disconnect` | JWT | Desconecta la integración de Google — elimina los tokens almacenados. | — | — | — |
+| GET | `/integrations/google/calendars` | JWT | Lista los Google Calendars. Usa el token almacenado. | — | — | — |
+| GET | `/integrations/google/calendars/{calendar_id}/events` | JWT | Lista eventos de un Google Calendar. Usa el token almacenado. | — | — | — |
+| GET | `/integrations/google/tasks` | JWT | Lista las listas de Google Tasks. Usa el token almacenado. | — | — | — |
+| GET | `/integrations/google/gmail` | JWT | Lista resúmenes de mensajes recientes de Gmail. Los stubs básicos id/threadId se hidratan con campos de metadata reales — mismo fix que el router dedicado de gmail (#1458). | `max_results` | — | — |
+| GET | `/integrations/google/contacts` | JWT | Lista los contactos de Google. Usa el token almacenado. | `page_size` | — | — |
+| GET | `/integrations/google/calendar/status` | JWT | Estado de sync: última ejecución, calendarios cacheados y conteo de eventos. | — | — | — |
+| POST | `/integrations/google/calendar/sync` | JWT | Envía los cambios de tareas encolados a Google y luego sincroniza todos los calendarios seleccionados a la caché local. | — | — | `GoogleCalendarSyncResult` |
+| GET | `/integrations/google/calendar/events` | JWT | Lee eventos de calendario cacheados. Servido localmente — sin llamada a la API de Google. | `start`, `end`, `calendar_id` | — | `list[GoogleCalendarEventOut]` |
+| POST | `/integrations/google/calendar/events` | JWT | Crea un evento de Google Calendar desde joidy (write-back, #1233). | — | `GoogleEventWriteIn` | — |
+| PATCH | `/integrations/google/calendar/events/{google_event_id}` | JWT | Modifica (patch) un evento de Google Calendar desde joidy (write-back, #1233). | `calendar_id` | `GoogleEventPatchIn` | — |
+| DELETE | `/integrations/google/calendar/events/{google_event_id}` | JWT | Elimina un evento de Google Calendar desde joidy (write-back, #1233). | `calendar_id` | — | — |
+
+### integrations/spotify
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/integrations/spotify/auth` | JWT | Devuelve la URL de consentimiento OAuth de Spotify con un `state` CSRF firmado (#1328). | — | — | `SpotifyAuthUrl` |
+| GET | `/integrations/spotify/callback` | No | Maneja el callback OAuth de Spotify. | `code`, `error`, `state` | — | — |
+| GET | `/integrations/spotify/status` | JWT | Estado de conexión: flag de configurado, tokens almacenados, resumen de perfil. | — | — | `SpotifyStatus` |
+| POST | `/integrations/spotify/disconnect` | JWT | Desconecta Spotify — elimina los tokens almacenados. | — | — | `SpotifyDisconnectResponse` |
+| GET | `/integrations/spotify/currently-playing` | JWT | Estado de reproducción actual — track, progreso, dispositivo, shuffle/repeat. | — | — | — |
+| GET | `/integrations/spotify/recently-played` | JWT | Tracks reproducidos recientemente (`limit` ≤ 50). | `limit` | — | — |
+| GET | `/integrations/spotify/top-artists` | JWT | Top artists para `time_range` (Spotify: últimas 4 semanas / 6 meses / todo el tiempo). | `time_range`, `limit` | — | — |
+| GET | `/integrations/spotify/top-tracks` | JWT | Top tracks para `time_range` (retrocompatible con el scaffold: `limit` solo sigue funcionando, `time_range` por defecto `medium_term`). | `time_range`, `limit` | — | — |
+| GET | `/integrations/spotify/playlists` | JWT | Las playlists del usuario (`limit` ≤ 50, `offset` para paginar). | `limit`, `offset` | — | — |
+| GET | `/integrations/spotify/playlists/{playlist_id}` | JWT | Detalle de una playlist + su primera página de tracks. | — | — | — |
+| PUT | `/integrations/spotify/play` | JWT | Reanuda/inicia la reproducción — body vacío reproduce en el dispositivo activo. | — | `SpotifyPlayRequest \| None` | `SpotifyPlaybackControlResponse` |
+| PUT | `/integrations/spotify/pause` | JWT | Pausa la reproducción en `device_id` (o el dispositivo activo). | `device_id` | — | `SpotifyPlaybackControlResponse` |
+| POST | `/integrations/spotify/next` | JWT | Salta al siguiente track. | `device_id` | — | `SpotifyPlaybackControlResponse` |
+| POST | `/integrations/spotify/previous` | JWT | Vuelve al track anterior. | `device_id` | — | `SpotifyPlaybackControlResponse` |
+
+### integrations/strava
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/integrations/strava/auth` | JWT | Devuelve la URL de consentimiento OAuth de Strava con un `state` CSRF firmado (#1328). | — | — | `StravaAuthUrl` |
+| GET | `/integrations/strava/callback` | No | Maneja el callback OAuth de Strava. | `code`, `error`, `state` | — | — |
+| GET | `/integrations/strava/status` | JWT | Estado de conexión: flag de configurado, tokens almacenados, resumen del atleta. | — | — | `StravaStatus` |
+| POST | `/integrations/strava/disconnect` | JWT | Desconecta Strava — desautoriza en Strava (best-effort) y elimina los tokens. | — | — | — |
+| GET | `/integrations/strava/activities` | JWT | Lista actividades recientes de Strava. | `per_page`, `page`, `before`, `after`, `sport_type` | — | — |
+| GET | `/integrations/strava/activities/{activity_id}` | JWT | Obtiene el detalle completo de una actividad (mapa, vueltas/splits, elevación, …). | — | — | — |
+| GET | `/integrations/strava/activities/{activity_id}/streams` | JWT | Obtiene streams de series temporales (time, latlng, altitude, heartrate, …) para la vista de detalle de actividad — ruta en mapa + gráfico de elevación. | `keys` | — | — |
+| GET | `/integrations/strava/athlete` | JWT | Obtiene el perfil del atleta de Strava autenticado. | — | — | — |
+| GET | `/integrations/strava/stats` | JWT | Obtiene stats del atleta: totales recientes, del año en curso y históricos. | — | — | — |
+| GET | `/integrations/strava/routes` | JWT | Lista las rutas guardadas del atleta. | `per_page`, `page` | — | — |
+| POST | `/integrations/strava/sync` | JWT | Trae actividades recientes y otorga XP idempotentemente. | — | — | `StravaSyncResult` |
+| GET | `/integrations/strava/webhook` | No | Handshake de suscripción de Strava: hace echo de `hub.challenge` solo cuando `hub.verify_token` coincide con el secreto configurado (tiempo constante). | — | — | — |
+| POST | `/integrations/strava/webhook` | No | Recibe eventos de actividad de Strava y otorga XP idempotentemente. | — | — | — |
+
+### metrics
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/metrics` | JWT | Expone métricas compatibles con Prometheus. | — | — | — |
+
+### mood
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| POST | `/mood/` | JWT | Crea o actualiza la entrada de ánimo de hoy. | — | `MoodCreate` | — |
+| GET | `/mood/today` | JWT | Obtiene la entrada de ánimo de hoy, o null si aún no se registró. | — | — | — |
+| GET | `/mood/history` | JWT | Obtiene el historial de ánimo de los últimos N días (más viejo → más nuevo). | `days` | — | — |
+| GET | `/mood/stats` | JWT | Obtiene estadísticas de ánimo: promedio, racha, total de entradas, correlación con notas. | — | — | — |
+
+### notes
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/notes/` | JWT | Listar notas | `skip`, `limit`, `tag`, `source_path` | — | — |
+| POST | `/notes/` | JWT | Crear nota | — | `NoteCreate` | (201) |
+| GET | `/notes/source-paths` | JWT | Cada `source_path` no nulo almacenado actualmente en la tabla notes. | — | — | — |
+| POST | `/notes/search/semantic` | JWT | Búsqueda semántica sobre embeddings de notas usando similitud coseno de pgvector (#353). | — | `SemanticSearchRequest` | — |
+| GET | `/notes/{note_id}` | JWT | Obtener nota | — | — | — |
+| PUT | `/notes/{note_id}` | JWT | Actualizar nota | — | `NoteUpdate` | — |
+| DELETE | `/notes/{note_id}` | JWT | Eliminar nota | — | — | (204) |
+| POST | `/notes/rebuild-derived` | JWT | Reconstruir derivados | — | — | (202) |
+| POST | `/notes/bulk-delete` | JWT | Eliminación masiva | — | `BulkIds` | — |
+| POST | `/notes/bulk-tag` | JWT | Etiquetado masivo | — | `BulkTagRequest` | — |
+| POST | `/notes/bulk-untag` | JWT | Desetiquetado masivo | — | `BulkTagRequest` | — |
+| DELETE | `/notes/by-path` | JWT | Elimina atómicamente la nota cuyo `source_path` coincide (#1302). | `source_path`, `expected_updated_at` | — | — |
+| POST | `/notes/{note_id}/accept-tag` | JWT | Aceptar tag de IA | `tag_name` | — | — |
+| GET | `/notes/{note_id}/backlinks` | JWT | Obtener backlinks | — | — | — |
+| GET | `/notes/{note_id}/similar` | JWT | Encuentra notas semánticamente similares usando similitud coseno de pgvector (#393). | `limit` | — | — |
+| POST | `/notes/embeddings/retry-failed` | JWT | Reintentar embeddings fallidos | `limit` | — | — |
+| GET | `/notes/embeddings/dead-letters` | JWT | Lista fallos de embeddings que excedieron el máximo de reintentos. | `limit` | — | — |
+| DELETE | `/notes/embeddings/dead-letters` | JWT | Elimina todos los fallos de embeddings en dead-letter. | — | — | — |
+| POST | `/notes/embeddings/dead-letters/{note_id}/reset` | JWT | Resetea un fallo de embedding en dead-letter para que pueda reintentarse. | — | — | — |
+
+### obsidian
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| POST | `/webhook/obsidian` | No | Recibe notificaciones externas de cambios de Obsidian. | — | `ObsidianWebhookIn` | `ObsidianWebhookOut` |
+
+### personal-streaks
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/personal-streaks/categories` | JWT | Listar categorías | — | — | — |
+| GET | `/personal-streaks/stats` | JWT | Estadísticas globales de rachas. | — | — | — |
+| GET | `/personal-streaks/` | JWT | Listar rachas | `include_archived`, `category`, `include_history`, `days_history`, `limit`, `offset` | — | — |
+| POST | `/personal-streaks/` | JWT | Crear racha | — | `StreakCreate` | (201) |
+| PUT | `/personal-streaks/{streak_id}` | JWT | Actualizar racha | — | `StreakUpdate` | — |
+| DELETE | `/personal-streaks/{streak_id}` | JWT | Eliminar racha | — | — | (204) |
+| POST | `/personal-streaks/{streak_id}/checkin` | JWT | Check-in | — | `CheckInData \| None` | — |
+| DELETE | `/personal-streaks/{streak_id}/checkin` | JWT | Deshacer check-in | — | — | — |
+| POST | `/personal-streaks/{streak_id}/freeze` | JWT | Usa un freeze para proteger la racha de hoy. | — | — | — |
+| POST | `/personal-streaks/{streak_id}/fail-day` | JWT | Marca un día como fallado intencionalmente («rejected») para una racha (#1901). | — | `FailDayData \| None` | — |
+| GET | `/personal-streaks/{streak_id}/history` | JWT | Obtiene el historial detallado de check-ins de una racha. | `days` | — | — |
+
+### planning
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/planning/assignments` | JWT | Obtener asignaciones | `date` | — | — |
+| POST | `/planning/assignments` | JWT | Establecer asignaciones | — | `AssignmentsIn` | — |
+
+### push
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/push/vapid-public-key` | JWT | Obtener clave pública VAPID | — | — | — |
+| POST | `/push/subscribe` | JWT | Suscribir | — | `SubscriptionIn` | — |
+| POST | `/push/unsubscribe` | JWT | Desuscribir | — | — | — |
+| POST | `/push/test` | JWT | Enviar push de prueba | — | `PushMessageIn` | — |
+
+### ritual
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/ritual/today` | JWT | La sesión del día ritual actual (creada lazy), los pasos de Startup aplicables, y si la sesión del día anterior sigue abierta. | — | — | — |
+| POST | `/ritual/startup/step` | JWT | Persiste el progreso del paso para que una recarga o un segundo dispositivo reanuden en el punto. `data` (opcional) guarda el payload del paso — p. ej. la energía del check-in. | — | `StartupStepPayload` | — |
+| POST | `/ritual/startup/complete` | JWT | Completa el Startup de hoy. Idempotente; el plan se valida en el servidor (objetivo primario requerido, todos los objetivos deben ser planificables). | — | `CompletePayload` | — |
+| POST | `/ritual/startup/skip` | JWT | Omite hoy — desbloquea la app; el Startup aún puede completarse más tarde el mismo día ritual. | — | — | — |
+| POST | `/ritual/close` | JWT | Cierra un día ritual. El cierre de hoy es `close_mode=manual`; pasar un `day` pasado resuelve esa sesión aún abierta con `close_mode=auto` (el camino del paso-0 del Startup). Idempotente. | — | `ClosePayload \| None` | — |
+| GET | `/ritual/shortlist` | JWT | Shortlist rankeada para el día ritual actual. | `context` | — | — |
+
+### skills
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/skills/` | JWT | Listar skills | — | — | — |
+| GET | `/skills/tree` | JWT | Árbol de skills | — | — | — |
+| POST | `/skills/sync` | JWT | Sincronizar | — | — | — |
+
+### stats
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/stats/system` | JWT | Obtiene estadísticas de todo el sistema. | — | — | — |
+| GET | `/stats/activity` | JWT | Obtiene estadísticas de actividad de los últimos N días. | `days` | — | — |
+
+### sync
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/sync/conflicts` | JWT | Lista todas las notas con conflictos de sync sin resolver. | — | — | — |
+| POST | `/sync/resolve/{note_id}` | JWT | Resuelve un conflicto de sync de una nota específica. | — | `ResolveConflictIn` | — |
+| GET | `/sync/status` | JWT | Devuelve el estado actual de sync del vault (#73). | — | — | — |
+
+### system-power
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/system/power/status` | JWT | Obtiene el estado de todos los servicios de Joidy. | — | — | `PowerStatusResponse` |
+| POST | `/system/power/sleep` | JWT | Detiene servicios pesados (ai-service, worker) para ahorrar recursos. api, frontend y postgres siguen corriendo. | — | — | `PowerActionResponse` |
+| POST | `/system/power/wake` | JWT | Reinicia los servicios pesados (ai-service, worker) desde hibernación. | — | — | `PowerActionResponse` |
+| POST | `/system/power/shutdown` | JWT | Detiene todos los servicios excepto postgres y la propia api. El usuario debe usar la CLI ('joidy up') para reiniciar todo. | — | — | `PowerActionResponse` |
+
+### tags
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/tags/` | JWT | Listar tags | — | — | — |
+| POST | `/tags/` | JWT | Crear tag | — | `TagCreate` | (201) |
+| PUT | `/tags/{tag_id}/parent` | JWT | Establecer padre | `parent_id` | — | — |
+| GET | `/tags/graph` | JWT | Obtener grafo de tags | — | — | — |
+
+### telegram
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| POST | `/telegram/webhook` | No | Recibe un update de Telegram. Siempre responde 200 una vez autenticado por secreto para que Telegram no reintente entregas que ya procesamos. | — | — | — |
+| PUT | `/telegram/webhook` | JWT | Registra `url` como webhook de Telegram vía `setWebhook`. | — | `WebhookUrl` | — |
+| DELETE | `/telegram/webhook` | JWT | Elimina el webhook de Telegram registrado. | — | — | — |
+| GET | `/telegram/status` | JWT | Reporta si el bot está configurado (sin revelar secretos). | — | — | — |
+
+### upload
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| POST | `/upload/image` | JWT | Sube una imagen y devuelve la URL pública. | — | form | — |
+| POST | `/upload/file` | JWT | Sube un archivo adjunto y devuelve la URL pública. | — | form | — |
+
+### user-settings
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| GET | `/user-settings/{key}` | JWT | Devuelve el valor JSON almacenado para `key`, o `null` si no está definido. | — | — | — |
+| PUT | `/user-settings/{key}` | JWT | Almacena `value` (cualquier JSON) bajo `key`. Sobrescribe el valor existente. | — | `UserSettingPayload` | — |
+
+### vault
+
+| Método | Ruta | Auth | Resumen | Query | Body | Response |
+|--------|------|------|---------|-------|------|----------|
+| POST | `/vault/write-daily` | JWT | Disparar escritura diaria | — | — | — |
+| POST | `/vault/write-objectives` | JWT | Disparar escritura de objetivos | — | — | — |
+| POST | `/vault/write-skills` | JWT | Disparar escritura de skills | — | — | — |
+| POST | `/vault/restore-goals` | JWT | Restaura objetivos desde archivos joidy_managed en Objetivos/ (#504). | — | — | — |
+| POST | `/vault/git/link` | JWT | Vincula un repo de GitHub como remote git del vault (#768). | — | `VaultGitLinkRequest` | (201) |
+| DELETE | `/vault/git/link` | JWT | Elimina el enlace git del vault; el worker deja de sincronizar en el próximo chequeo. | `vault_id` | — | — |
+| GET | `/vault/git/status` | JWT | Estado de git-sync almacenado (branch, ahead/behind, dirty, conflict). | `vault_id` | — | — |
+| POST | `/vault/git/pull` | JWT | Disparador manual de pull — hace proxy al worker (#768). | — | — | — |
+| POST | `/vault/git/push` | JWT | Disparador manual de push — hace proxy al worker (#768). | — | — | — |
+| POST | `/vault/git/commit` | JWT | Disparador manual de commit — hace proxy al worker (#768). | — | `VaultGitCommitRequest \| None` | — |
+| GET | `/vault/git/conditions` | JWT | Devuelve las condiciones de disparo de git-sync por vault; siempre 200 (#772). | `vault_id` | — | `GitSyncConditions` |
+| PUT | `/vault/git/conditions` | JWT | Actualiza las condiciones de disparo de git-sync por vault; siempre 200 (#772). | `vault_id` | `GitSyncConditions` | `GitSyncConditions` |
+| POST | `/vault/git/conditions/reset` | JWT | Resetea las condiciones de disparo de git-sync por vault a los defaults; siempre 200 (#772). | `vault_id` | — | `GitSyncConditions` |
+| GET | `/vault/git/gitignore` | JWT | Lee el `.gitignore` de la raíz del vault para el editor de ajustes de Git Sync. | — | — | — |
+| PUT | `/vault/git/gitignore` | JWT | Escribe el `.gitignore` de la raíz del vault desde el editor de ajustes de Git Sync. | — | `VaultGitignorePayload` | — |
+| GET | `/vault/git/internal/link` | JWT | Lookup de enlace para el worker: coordenadas del repo, auth token resuelto y condiciones. | `vault_id` | — | — |
+| POST | `/vault/git/internal/state` | JWT | Reporte de estado de sync para el worker: persistido + broadcast como `vault.git.status` (y `notify_git_conflict` en conflictos) por WebSocket (#768, #772). | — | `VaultGitStateReport` | — |
+
+<!-- END GENERATED ENDPOINTS -->
+
+---
+
+## 3. Modelos de Datos
+
+Los esquemas de request/response se publican en el documento OpenAPI
+(`/openapi.json`, navegables bajo *Schemas* en `/docs`). Las tablas de la base
+de datos y los modelos ORM están documentados en [database.md](/docs/database);
+la fuente de verdad es `api/models/` (registrados en
+`api/models/__init__.py`).
+
+---
+
+## 4. Códigos de Respuesta HTTP
+
+| Código | Significado |
+|--------|-------------|
+| 200 | OK |
+| 201 | Creado |
+| 202 | Aceptado (async) |
+| 204 | Sin contenido |
+| 400 | Solicitud incorrecta |
+| 401 | No autorizado |
+| 404 | No encontrado |
+| 409 | Conflicto |
+| 413 | Payload demasiado grande |
+| 422 | Error de validación |
+| 500 | Error interno del servidor |
+| 502 | Bad Gateway (error upstream) |
+| 503 | Servicio no disponible |
+
+---
+
+## 5. Errores
+
+Formato de error estándar:
+
+```json
+{
+  "detail": "Description of the error"
+}
+```
+
+---
+
+## 6. Rate Limiting
+
+El AI service implementa rate limiting. Ver `ai-service/rate_limiter.py`.
+La API también aplica un `RateLimitMiddleware` (ver
+`api/middleware/rate_limit.py`).

@@ -14,7 +14,7 @@ const lines = [
   { label: "OS", value: "Docker / Linux (x86_64)", color: "text-[#00FFFF]" },
   { label: "Frontend", value: "SvelteKit + TypeScript", color: "text-[#55AAFF]" },
   { label: "API", value: "Python (FastAPI)", color: "text-[#AA55FF]" },
-  { label: "AI", value: "Gemini / OpenAI / Anthropic / Cohere / Ollama / OpenRouter", color: "text-[#FF00FF]" },
+  { label: "AI", value: "Multi-provider LLM", color: "text-[#FF00FF]" },
   { label: "DB", value: "PostgreSQL 16 + pgvector", color: "text-[#FF55AA]" },
   { label: "Worker", value: "Python asyncio", color: "text-[#FFAA55]" },
   { label: "Collab", value: "Yjs (CRDT) + share links", color: "text-[#8ae234]" },
@@ -48,14 +48,14 @@ export function NeofetchOutput() {
           <div className="text-[#333333] mb-3">------------------------</div>
 
           {/* Info Lines */}
-          <div className="space-y-[2px]">
+          <div className="space-y-[2px] overflow-x-auto hide-scrollbar">
             {lines.map((line) => (
-              <div key={line.label} className="flex">
+              <div key={line.label} className="flex w-max min-w-full">
                 <span className={`${line.color} font-bold w-24 shrink-0 drop-shadow-md`}>
                   {line.label}
                 </span>
                 <span className="text-[#555555] mr-2">:</span>
-                <span className="text-[#aaaaaa]">{line.value}</span>
+                <span className="text-[#aaaaaa] whitespace-nowrap">{line.value}</span>
               </div>
             ))}
           </div>

@@ -132,6 +132,10 @@
     "copy": "Copiar",
     "copied": "¡Copiado!"
   },
+  "install": {
+    "detected": "Detectado para tu sistema",
+    "download": "Descargar"
+  },
   "notFound": {
     "title": "Página no encontrada",
     "description": "La página que buscas no existe o fue movida.",
@@ -178,5 +182,19 @@
     "footerNav": "Pie de página",
     "communityNav": "Comunidad",
     "docsNav": "Documentación"
+  },
+  "docs": {
+    "menu": "MENÚ DE DOCUMENTACIÓN",
+    "menuOpen": "MENÚ",
+    "menuClose": "CERRAR",
+    "overview": "← Resumen de documentación",
+    "onThisPage": "En esta página",
+    "guidesHeading": "Guías",
+    "sections": {
+      "guides": "Guías",
+      "principal": "Documentación",
+      "reference": "Guías y Referencia",
+      "adr": "Decisiones de Arquitectura"
+    }
   }
 }

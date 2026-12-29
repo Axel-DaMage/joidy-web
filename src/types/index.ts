@@ -71,6 +71,10 @@ export interface Dict {
     copy: string;
     copied: string;
   };
+  install: {
+    detected: string;
+    download: string;
+  };
   notFound: {
     title: string;
     description: string;
@@ -111,5 +115,19 @@ export interface Dict {
     footerNav: string;
     communityNav: string;
     docsNav: string;
+  };
+  docs: {
+    menu: string;
+    menuOpen: string;
+    menuClose: string;
+    overview: string;
+    onThisPage: string;
+    guidesHeading: string;
+    sections: {
+      guides: string;
+      principal: string;
+      reference: string;
+      adr: string;
+    };
   };
 }

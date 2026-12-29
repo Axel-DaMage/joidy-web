@@ -1,0 +1,74 @@
+---
+title: "SBOM and Third-Party Licenses"
+description: "Since #1386, every release generates software bill of materials (SBOM) artifacts and a third-party license report for the four services…"
+---
+Since #1386, every release generates *software bill of materials* (SBOM)
+artifacts and a third-party license report for the four distributed
+services (`api`, `ai-service`, `worker`, `frontend`).
+
+## Published artifacts
+
+For each `d4mag3/joidy-<service>` image published on Docker Hub:
+
+- `sbom/joidy-<service>.spdx.json` — SBOM in **SPDX-JSON** format.
+- `sbom/joidy-<service>.cdx.json` — SBOM in **CycloneDX-JSON** format.
+- `THIRD-PARTY-NOTICES.txt` — `paquete → licencia → copyright` report
+  derived from the SBOMs (MIT/Apache/BSD attribution obligation).
+
+Artifacts are distributed through these channels:
+
+1. **OCI referrers**: the SPDX and CycloneDX SBOMs are attached to each
+   image with `oras attach`; query them with `oras discover d4mag3/joidy-api:<tag> -o tree`.
+2. **GitHub attestations**: the SBOMs and license notices are bound to the
+   publishing workflow to verify their provenance.
+3. **GitHub Release**: only `THIRD-PARTY-NOTICES.txt` is attached, the
+   human-readable summary for users. The SBOM JSON files are omitted from
+   the download list to keep it focused on installers and directly usable
+   files.
+
+## Local generation
+
+```bash
+make sbom          # SBOMs from source code into ./sbom/
+# or directly:
+scripts/generate_sbom.sh --mode source --out-dir sbom
+scripts/generate_sbom.sh --mode image --image-prefix d4mag3 --tag latest
+```
+
+The `source` mode catalogs `requirements.txt` / `package-lock.json`
+(scarce license metadata). The `image` mode scans the published image —
+the exact artifact we distribute — and is the authoritative mode used by
+CI.
+
+Tool: [syft](https://github.com/anchore/syft), version pinned by
+`SYFT_VERSION` (default `1.57.2`). The script resolves `syft` from PATH,
+Docker (`anchore/syft:<versión>`), or a sha256-verified download.
+
+## License policy
+
+`scripts/check_licenses.py` classifies each SBOM component:
+
+| Verdict | Families | Effect |
+|---------|----------|--------|
+| **DENIED** | AGPL-1.0*, SSPL-*, GPL-1.0*, GPL-2.0-only, CC-BY-NC/ND, BUSL, Elastic, proprietary | **Pipeline failure** |
+| **REVIEW** | LGPL-*, MPL-*, EPL-*, CDDL-*, EUPL-*, CC-BY-SA, `GPL-2.0` ambiguous, `LicenseRef-*` | Warning (fails with `--strict`) |
+| **UNKNOWN** | License not detected (NOASSERTION) | Warning; fails with `--strict` |
+| **ALLOWED** | MIT, Apache-2.0, BSD-*, ISC, PSF, AGPL-3.0-*, GPL-3.0-*, GPL-2.0-or-later, CC0-1.0, Unlicense… | OK |
+
+Rationale: Joidy is AGPL-3.0-or-later (#1396). AGPL-3.0-* is our own
+license family and GPLv3 can be combined with AGPLv3 (AGPLv3 §13
+/ GPLv3 §13); AGPL-1.0 and SSPL remain denied (incompatible legacy
+license and non-OSI service copyleft, respectively); GPLv2-only
+cannot be combined with AGPLv3/GPLv3; the NC/ND/BUSL families are not
+free for code distribution.
+
+Ordering note: the check runs after the image push (`needs: docker`),
+so a violation stops the release assets publication but does not remove
+the already-published image — tag revocation is manual.
+
+## CI
+
+- `ci.yml` job `sbom`: preview on every PR (source mode, policy in
+  `--quiet`, artifacts uploaded as `sbom-source-preview`).
+- `publish.yml` job `sbom`: scan of published images, policy
+  enforcement, notices generation, `oras attach`, and release upload.
