@@ -1,0 +1,249 @@
+---
+title: "AI Transparency"
+description: "This document describes which data leaves your deployment, to which"
+---
+## Metadata
+
+```yaml
+framework: FastAPI (ai-service) + FastAPI (api) + SvelteKit (frontend)
+scope: EU AI Act — obligaciones de transparencia para deployers de GPAI
+language: Español
+related: PRIVACY.md, ai-service.md, configuration.md
+```
+
+---
+
+## 1. Purpose and scope
+
+This document describes **which data leaves your deployment, to which AI
+provider, when and why**, as implemented by the current code. Its goal is
+to cover the transparency obligations of **Regulation (EU) 2024/1689
+(AI Act)** that apply to whoever deploys an AI system — in this case,
+Joidy's self-hosted operator — and to serve as the basis for the
+[privacy policy](https://github.com/Axel-DaMage/joidy/blob/development/PRIVACY.md).
+
+> **Legal notice:** this document is informational, not legal advice.
+> The concrete applicability of the AI Act depends on your jurisdiction,
+> on how you use the software, and on your role (developer, deployer, or
+> end user). Consult a professional if your deployment has an audience
+> in the EU.
+
+### AI Act applicability (summary)
+
+- Joidy acts as a **deployer/integrator of GPAI models** (Gemini,
+  OpenAI, Anthropic, Cohere, OpenRouter, Ollama). Model-level
+  obligations (technical documentation, copyright, training summary)
+  fall on the **model providers**, not on Joidy.
+- With the current feature set (notes, chat, embeddings, clustering),
+  Joidy **does not fall under Annex III** (high-risk systems:
+  biometrics, profiling, automated decisions with legal effect, etc.).
+  No conformity assessment is required.
+- What does apply is **Art. 50 transparency**: people interacting with
+  the system must know they are interacting with AI and, where
+  appropriate, that the content is AI-generated. This document and the
+  interface notices cover that obligation.
+- The Regulation's phased obligations (prohibitions since Feb 2025,
+  GPAI duties since Aug 2025, remaining system obligations since
+  Aug 2026/2027) apply to the deployment, not to the code itself.
+- **Reassess** if future features approach Annex III territory (user
+  profiling, automated decisions about people, biometrics).
+
+---
+
+## 2. Data-flow architecture
+
+```
+┌────────────┐   HTTPS/JWT    ┌──────────┐   HTTP interno   ┌─────────────┐   HTTPS   ┌──────────┐
+│  Frontend  │ ─────────────► │   api    │ ───────────────► │ ai-service │ ────────► │ Provider │
+│  (SvelteKit│                │ (FastAPI)│  X-Internal-     │  (FastAPI,  │           │ (nube o  │
+│   :3000)   │                │  :8000   │  Secret header   │  :8002, sin │           │  local)  │
+└────────────┘                └──────────┘                  │  puerto     │           └──────────┘
+       ▲                            ▲                       │  publicado) │
+       │                            │                       └──────┬──────┘
+┌────────────┐   HTTP + token      │                              │ SQL
+│  Telegram  │ ────────────────────┤                              ▼
+│    Bot     │  /telegram/webhook  │                       ┌─────────────┐
+└────────────┘                     │                       │ PostgreSQL  │
+                                   │                       │ (pgvector)  │
+                            ┌──────┴──────┐                └─────────────┘
+                            │   worker    │  sync vault → POST /notes →
+                            │  (watcher)  │  dispara embeddings vía api
+                            └─────────────┘
+```
+
+Key design points (verifiable in code):
+
+- **ai-service does not publish a port to the host**
+  (`docker-compose.yml`): it is only reachable on the internal Docker
+  network. The API calls it with the `X-Internal-Secret` header
+  (`INTERNAL_SECRET`); under `APP_ENV=production` the service rejects
+  everything except `/health`/`/metrics` if the secret is missing
+  (fail-closed, #1277).
+- **The API is the only path** to ai-service from the frontend and the
+  worker; Telegram also goes through `api/services/telegram_service.py`.
+- **Without provider credentials, nothing leaves**:
+  `ai-service/config.py` only registers a provider in `provider_config`
+  if its API key/base URL is defined. With no `GEMINI_API_KEY` or
+  alternative, `is_ai_enabled` is `false` and all endpoints return
+  `status: "disabled"`.
+- **Activation layers** (all must be ON for data to leave):
+  1. ai-service container running (in production it is opt-in:
+     `docker compose --profile ai up -d`).
+  2. `AI_SERVICE_ENABLED=true` in the API (default `false` in
+     `docker-compose.yml`, `true` in `docker-compose.dev.yml`).
+  3. At least one configured provider whose credentials exist
+     (`GEMINI_API_KEY`, `OPENAI_API_KEY`, etc. or `OLLAMA_BASE_URL`).
+
+---
+
+## 3. Supported providers and model selection
+
+The configuration format is `PROVIDER:model` (`ai-service/config.py`):
+
+| Provider | Credential variable | Embeddings? | Provider privacy |
+|----------|--------------------|-------------|------------------|
+| Gemini (default) | `GEMINI_API_KEY` | Yes (`models/text-embedding-004`) | [Gemini API Terms](https://ai.google.dev/gemini-api/terms) · [Google Privacy](https://policies.google.com/privacy) |
+| OpenAI / compatible | `OPENAI_API_KEY` (+optional `OPENAI_BASE_URL` for compatible routers: LiteLLM, vLLM, OpenRouter-style) | Yes (if the model supports it) | [API data usage](https://platform.openai.com/docs/guides/your-data) |
+| Anthropic | `ANTHROPIC_API_KEY` | No → embeddings fall back to Ollama if available | [Anthropic Privacy](https://www.anthropic.com/privacy) |
+| Cohere | `COHERE_API_KEY` | Yes | [Cohere Privacy](https://cohere.com/privacy) |
+| OpenRouter | `OPENROUTER_API_KEY` | No → embeddings fall back to Ollama | [OpenRouter Privacy](https://openrouter.ai/privacy) |
+| Ollama (local) | `OLLAMA_BASE_URL` (default `http://localhost:11434`; `.env.example` uses `http://host.docker.internal:11434`) | Yes | [Ollama Privacy](https://ollama.com/privacy) — compute happens on your host |
+
+Default models (`.env.example`, `ai-service/config.py`):
+
+- `LLM_MODEL=gemini:gemini-2.0-flash`
+- `EMBEDDING_MODEL=gemini:models/text-embedding-004`
+
+Privacy-relevant behaviors:
+
+- **Ollama fallback (#568):** if the primary provider fails (invalid
+  key, quota, network) and `OLLAMA_BASE_URL` is configured, the client
+  wraps the calls in `FallbackLLMClient`/`FallbackEmbeddingClient` and
+  retries against local Ollama (`llama3` / `nomic-embed-text`). The
+  content then travels to your own host — never to an extra third
+  party.
+- **`OLLAMA_BASE_URL` always counts as "available"** when defined
+  (even if the server does not respond): `available_providers` reflects
+  *configuration*, not reachability. `/health` reports
+  `status: "degraded"` when the configured provider is unavailable.
+- **Remote base URLs require `https://`** (#1330): `http://` is only
+  accepted for loopback (`localhost`, `127.0.0.0/8`, `::1`,
+  `host.docker.internal`, `host.containers.internal`) unless
+  `ALLOW_INSECURE_BASE_URLS=true`.
+- **In-memory response cache:** `/embed` and `/classify` cache by TTL
+  (default 3600 s) inside the ai-service process; there is no external
+  store or persistence of cached content.
+- **Rate limit:** `MAX_REQUESTS_PER_MINUTE` (default 12) per endpoint;
+  circuit breakers per load type (embeddings vs LLM).
+
+---
+
+## 4. Feature × data × provider matrix
+
+| Feature | Trigger | Data sent to the provider | Provider | Stored |
+|---------|---------|---------------------------|----------|--------|
+| **Note embeddings** | **Automatic** when a note is created/edited (background task in `api/routers/notes.py` → `services/embedding_service.py`); also when vault files sync (worker → `POST /notes`); manual retries via `POST /notes/embeddings/retry-failed` | Full note content (`max_embed_content_chars`, default 100k) | `EMBEDDING_MODEL` (def. Gemini) | Vector in `note_embeddings` table (pgvector); failures in `embedding_failures` (dead-letter after 8 attempts) |
+| **Semantic search** | User action: `POST /notes/search/semantic` | The user's search query | `EMBEDDING_MODEL` | No additional persistence |
+| **Auto-tagging (suggestions)** | **Automatic with a 2 s debounce** while editing a note with content ≥ 20 chars (`NoteEditor.svelte` → `POST /ai/classify`) | Note content + existing tags | `LLM_MODEL` (def. Gemini) | Suggestions are not persisted; only an in-memory cached response |
+| **Chat `/ai`** | User action on the `/ai` page (`POST /ai/chat` or `/ai/chat/stream`) | Chat messages + personal context (titles/state/values of active goals — progress is sent as 0 —, current streak, total XP, top-5 tags, titles of the last 10 notes) + relevant note excerpts via RAG (top-5, ≤2000 chars each). The last question is also embedded for retrieval | `EMBEDDING_MODEL` (question) + `LLM_MODEL` (answer) | Full conversation in `chat_sessions`; token counters in `api_usage` |
+| **Telegram `/ask`** | User command to the bot (`POST /telegram/webhook` → `api/services/telegram_service.py`) | The question (≤1000 chars) + note excerpts via RAG | `EMBEDDING_MODEL` + `LLM_MODEL` | Command log in `telegram_events` |
+| **Daily recap** | **Automatic when the dashboard is opened** after 20:00 local time (`DailyRecap.svelte` → `POST /ai/daily-recap`) | Day counters (notes created/edited, streak, completed goals; `xp_gained` and `focus_time_minutes` are sent as 0 — not yet persisted per day) + titles of up to 10 notes created that day | `LLM_MODEL` | No persistence of the generated content |
+| **Topic clustering** | User action on `/graph` (`TopicClusters.svelte` → `POST /ai/cluster`) | **Nothing leaves the machine**: DBSCAN runs locally in ai-service over the vectors already stored in `note_embeddings` | None (local CPU) | No persistence |
+| **Plan-suggest** | User action on `/calendar` (`POST /ai/plan-suggest`) | Titles/priority/duration of open tasks + busy blocks from the cached Google Calendar + week range + timezone + optional hint | `LLM_MODEL` | No persistence |
+
+Notes on the matrix:
+
+- **"Stored" refers to data derived from the sent content**, not to
+  the provider's raw response (except chat, see above).
+- **Embeddings** are vector representations of content; only
+  approximately reversible, but they remain user-derived data and are
+  stored in your own database.
+- `api_usage` only stores `(operation, input_tokens,
+  output_tokens)` per call — no content.
+- ai-service's `/usage` and `/health` send no user data.
+
+---
+
+## 5. Silent background processing (Art. 50)
+
+These features send data to a provider **without an explicit user
+action at the time** — the relevant case for Art. 50 transparency:
+
+1. **Automatic note embeddings.** Creating or editing a note —
+   including a note that appears via Obsidian vault sync through the
+   worker's watcher — triggers `trigger_embedding` in the background.
+   The full content travels to the configured embedding provider.
+   *There is no per-feature toggle*: it is disabled together with the
+   whole AI stack (`AI_SERVICE_ENABLED=false`, no ai-service running,
+   or no valid `EMBEDDING_MODEL` → `is_embedding_configured=false`).
+2. **Auto-tagging while editing.** Every 2-second typing pause in the
+   note editor (content ≥ 20 characters) sends the content to the LLM
+   to suggest tags. Suggestions appear as "ia:" chips in the tag bar;
+   they are never applied on their own.
+3. **Daily recap.** Simply opening the app after 20:00 sends the
+   day's counters and note titles to the LLM. It is suppressed to once
+   per day (`localStorage`); it is not resent.
+
+The remaining features (chat, `/ask`, plan-suggest, clustering,
+semantic search) require an explicit user action.
+
+---
+
+## 6. Opt-out and deactivation
+
+From most to least aggressive:
+
+| Level | How | Effect |
+|-------|-----|--------|
+| **Whole AI stack** | `AI_SERVICE_ENABLED=false` in `.env` and do not start the `ai` profile (`docker compose --profile ai up -d` enables it in production) | The API returns `status: "disabled"` on all `/ai/*` endpoints and skips embedding triggers. Nothing leaves the deployment. |
+| **Cloud-only → local** | Set only `OLLAMA_BASE_URL` with `LLM_MODEL=ollama:<model>` and `EMBEDDING_MODEL=ollama:<model>` | All processing happens on your host; no data leaves your machine. |
+| **No AI (safe default)** | Do not define any provider API key | ai-service starts but `is_ai_enabled=false`; all endpoints return `disabled`. The app works fully without AI. |
+| **Specific feature** | Chat: the "Clear conversation" button (`DELETE /ai/chat/history`) deletes `chat_sessions`. Telegram: don't use `/ask` or don't configure `TELEGRAM_BOT_TOKEN`. Existing embeddings: delete rows from `note_embeddings` / `embedding_failures`. | Removes the stored trace; the flow to the provider already happened. |
+| **Wipe everything** | `docker compose down -v` / `make dev-reset` removes `postgres_data` (includes `note_embeddings`, `chat_sessions`, `api_usage`, `embedding_failures`, `telegram_events`) | Deletes all AI-derived data along with everything else. |
+
+Considerations:
+
+- **There is no per-feature consent or opt-in banner**: transparency is
+  achieved via documentation (this file + `PRIVACY.md`) and UI notices.
+  If your deployment serves third parties (e.g. a shared space),
+  evaluate whether you need an additional consent layer — the AI Act
+  does not require one for this system profile, but GDPR might
+  depending on the legal basis you invoke.
+- **An empty `GEMINI_API_KEY` degrades gracefully**: the API stays
+  healthy and the frontend shows "IA inactiva" on `/ai`.
+- **Embedding failures do not block notes**: they land in
+  `embedding_failures` with exponential retries and a visible
+  dead-letter in the dev section of `/ai`.
+
+---
+
+## 7. Interface notices
+
+Surfaces that generate or display AI output carry a lightweight notice
+(icon + i18n text + link to this document), with no modals or consent
+walls:
+
+- `/ai` — notice under the chat header.
+- Note editor — suggestion chips labeled "ia:" with a disclosure
+  tooltip.
+- Dashboard — "Resumen del día" card marked as AI-generated.
+- `/graph` — "Temas detectados" panel (clustering) marked as AI.
+
+---
+
+## 8. Relationship to other documents
+
+- [`PRIVACY.md`](https://github.com/Axel-DaMage/joidy/blob/development/PRIVACY.md) — general privacy policy: which data is
+  stored, OAuth integrations and retention. This document goes deeper
+  only into the flow toward AI providers.
+- [`ai-service.md`](/docs/ai-service) — technical reference for the
+  service.
+- [`configuration.md`](/docs/configuration) — all environment
+  variables.
+- The AI Act applicability note within the compliance (CRA) framework
+  is documented in `docs/security-compliance.md` (parallel compliance
+  PR).
+
+---
+
+*Last updated: derived from the code on `development` (Nov 2026).*
