@@ -48,14 +48,14 @@ export function NeofetchOutput() {
           <div className="text-[#333333] mb-3">------------------------</div>
 
           {/* Info Lines */}
-          <div className="space-y-[2px]">
+          <div className="space-y-[2px] overflow-x-auto hide-scrollbar">
             {lines.map((line) => (
-              <div key={line.label} className="flex">
+              <div key={line.label} className="flex w-max min-w-full">
                 <span className={`${line.color} font-bold w-24 shrink-0 drop-shadow-md`}>
                   {line.label}
                 </span>
                 <span className="text-[#555555] mr-2">:</span>
-                <span className="text-[#aaaaaa]">{line.value}</span>
+                <span className="text-[#aaaaaa] whitespace-nowrap">{line.value}</span>
               </div>
             ))}
           </div>

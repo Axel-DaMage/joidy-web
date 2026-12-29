@@ -201,24 +201,23 @@ export function InstallBox({ className = "" }: { className?: string }) {
       </div>
 
       {/* Área del Comando (Usando Grid estricto para evitar expansión horizontal absoluta) */}
-      <div className="p-4 grid grid-cols-[1fr_64px] items-center gap-4 w-full">
+      <div className="p-4 w-full">
         {activeTab.kind === "download" && activeTab.asset ? (
-          <>
-            <div className="font-mono text-xs text-[#cccccc] overflow-x-auto whitespace-nowrap min-w-0">
-              <span className="text-[#00FFFF] mr-3 select-none">$</span>
+          <div className="flex flex-col items-center gap-3">
+            <div className="font-mono text-xs text-[#cccccc] text-center break-all">
               {assetFileName(releaseTag, activeTab.asset)}
             </div>
             <a
               href={assetUrl(releaseTag, activeTab.asset)}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-mono text-[10px] text-[#777777] hover:text-[#00FFFF] transition-colors uppercase tracking-widest text-right whitespace-nowrap w-full"
+              className="w-full bg-[#00FFFF] hover:bg-[#5cffff] active:bg-[#00d9d9] text-black font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-center py-2.5 px-4 transition-colors"
             >
               {t.install.download} ↗
             </a>
-          </>
+          </div>
         ) : (
-          <>
+          <div className="grid grid-cols-[1fr_64px] items-center gap-4 w-full">
             <div className="font-mono text-xs text-[#cccccc] overflow-x-auto whitespace-nowrap min-w-0">
               <span className="text-[#00FFFF] mr-3 select-none">$</span>
               {activeTab.command}
@@ -230,7 +229,7 @@ export function InstallBox({ className = "" }: { className?: string }) {
             >
               {copied ? t.clipboard.copied : t.clipboard.copy}
             </button>
-          </>
+          </div>
         )}
       </div>
     </div>

@@ -17,7 +17,7 @@ export function ArchitectureSection() {
         className="font-mono text-xs md:text-sm leading-relaxed max-w-2xl mx-auto overflow-hidden"
       >
         <div className="flex flex-col items-center overflow-hidden w-full">
-          <pre className="text-[#555555] leading-tight">
+          <pre className="text-[#555555] leading-tight overflow-x-auto">
             <span className="block">{`┌──────────────────────────────────────────────────────────────┐`}</span>
             <span className="block">{`│                        HOST / DOCKER                         │`}</span>
             <span className="block">{`│                                                              │`}</span>
@@ -100,19 +100,16 @@ export function ArchitectureSection() {
             <span className="block">{`└──────────────────────────────────────────────────────────────┘`}</span>
             <span className="block">{`                                                              `}</span>
             <span className="block">
-              <span className="text-[#555555]">{`published `}</span>
-              <span className="text-emerald-400">{`:3000 (ui) · :8000 (api) · :8003 (yjs)`}</span>
-              <span className="text-[#555555]">{`  → 127.0.0.1 (BIND_ADDR)`}</span>
+              <span className="text-[#555555]">{`public    `}</span>
+              <span className="text-[#888888]">{`→ on your machine only (localhost)`}</span>
             </span>
             <span className="block">
               <span className="text-[#555555]">{`internal  `}</span>
-              <span className="text-[#888888]">{`:8002 (ai) · :8001 (worker) · :5432 (db)`}</span>
-              <span className="text-[#555555]">{`  → compose network only`}</span>
+              <span className="text-[#888888]">{`→ inside docker, never exposed`}</span>
             </span>
             <span className="block">
-              <span className="text-[#555555]">{`profiles  `}</span>
-              <span className="text-[#888888]">{`ai · backup`}</span>
-              <span className="text-[#555555]">{`  → opt-in compose profiles (on via joidy up)`}</span>
+              <span className="text-[#555555]">{`extras    `}</span>
+              <span className="text-[#888888]">{`→ ai · backups (joidy up)`}</span>
             </span>
           </pre>
         </div>
