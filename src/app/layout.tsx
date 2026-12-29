@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
 import { Fira_Code, Inter } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
@@ -49,12 +50,16 @@ export const viewport: Viewport = {
   colorScheme: "dark",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  // The cookie is the source of truth for SSR: render the stored locale on
+  // first paint instead of flashing Spanish until hydration.
+  const langCookie = (await cookies()).get("joidy-lang")?.value;
+  const lang = langCookie === "en" ? "en" : "es";
   return (
     <html
-      lang="es"
+      lang={lang}
       className={`${firaCode.variable} ${inter.variable}`}
       data-scroll-behavior="smooth"
       suppressHydrationWarning
@@ -62,10 +67,12 @@ export default function RootLayout({
       <body suppressHydrationWarning>
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{if(localStorage.getItem('joidy-lang')==='en'){document.documentElement.lang='en'}}catch(e){}`,
+            // Pre-paint fix for the legacy localStorage-only preference
+            // (cookie still wins when both are present).
+            __html: `try{var m=document.cookie.match(/(?:^|;\\s*)joidy-lang=(\\w+)/);var l=m?m[1]:localStorage.getItem('joidy-lang');if(l==='en'||l==='es')document.documentElement.lang=l}catch(e){}`,
           }}
         />
-        <Providers>{children}</Providers>
+        <Providers initialLang={lang}>{children}</Providers>
         <Analytics />
         <SpeedInsights />
       </body>
