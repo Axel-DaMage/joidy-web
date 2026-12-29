@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useI18n } from "@/i18n";
 
 const RELEASES_URL = "https://github.com/Axel-DaMage/joidy/releases";
@@ -100,20 +100,36 @@ function assetUrl(tag: string | null, asset: string): string {
   return `${RELEASES_URL}/download/${tag}/Joidy_${tag.replace(/^v/, "")}_${asset}`;
 }
 
+// Client-only OS detection via useSyncExternalStore: the server snapshot
+// returns the universal fallback so SSR/hydration markup is identical,
+// then the client snapshot swaps in the detected method post-hydration.
+function subscribeOs() {
+  return () => {};
+}
+function getOsMethodId() {
+  return osMethodId[detectOs()];
+}
+function getServerOsMethodId() {
+  return osMethodId.other;
+}
+
 export function InstallBox({ className = "" }: { className?: string }) {
   const { t } = useI18n();
-  const [activeTab, setActiveTab] = useState(installMethods[0]);
-  const [detectedId, setDetectedId] = useState<string | null>(null);
+  const detectedId = useSyncExternalStore(
+    subscribeOs,
+    getOsMethodId,
+    getServerOsMethodId,
+  );
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [releaseTag, setReleaseTag] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    const id = osMethodId[detectOs()];
-    setDetectedId(id);
-    const method = installMethods.find((m) => m.id === id);
-    if (method) setActiveTab(method);
+  const activeTab =
+    installMethods.find((m) => m.id === (selectedId ?? detectedId)) ??
+    installMethods[0];
 
+  useEffect(() => {
     fetch("/api/github/version")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -160,7 +176,7 @@ export function InstallBox({ className = "" }: { className?: string }) {
         {installMethods.map((method) => (
           <button
             key={method.id}
-            onClick={() => setActiveTab(method)}
+            onClick={() => setSelectedId(method.id)}
             title={method.id === detectedId ? t.install.detected : undefined}
             aria-label={
               method.id === detectedId
