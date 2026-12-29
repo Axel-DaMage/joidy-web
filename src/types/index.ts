@@ -116,4 +116,18 @@ export interface Dict {
     communityNav: string;
     docsNav: string;
   };
+  docs: {
+    menu: string;
+    menuOpen: string;
+    menuClose: string;
+    overview: string;
+    onThisPage: string;
+    guidesHeading: string;
+    sections: {
+      guides: string;
+      principal: string;
+      reference: string;
+      adr: string;
+    };
+  };
 }

@@ -1,0 +1,42 @@
+---
+title: "ADR 003: JWT Authentication"
+description: "Joidy is a single-user application with optional integrations. It needs a lightweight authentication mechanism that does not require a session store…"
+---
+## Status
+Accepted
+
+## Context
+Joidy is a single-user application with optional integrations. It needs a lightweight authentication mechanism that does not require a session store in the database.
+
+Options considered:
+- **JWT (JSON Web Tokens)**: Stateless, no session store, self-contained
+- **Session cookies + DB store**: Traditional, requires a sessions table
+- **Static API keys**: Simple, but no expiration or rotation
+
+## Decision
+Use **stateless JWT tokens** signed with `SECRET_KEY`. Authentication is enforced on all data/mutation endpoints, except `/health`, `/auth/login`, `/config/setup-status` and `/ws` (which uses its own auth mechanism).
+
+### Rationale
+1. **Stateless**: No session store required in the DB
+2. **Self-contained**: The token includes claims with no lookup needed
+3. **Expiration**: Short-lived tokens with refresh from the frontend
+4. **Simplicity**: A single `SECRET_KEY` for signing/verification
+
+## Consequences
+
+### Positive
+- No session store required
+- Easy to scale horizontally
+- Tokens verifiable without DB access
+
+### Negative
+- `SECRET_KEY` must be rotated in production
+- A token cannot be revoked before expiration without a blacklist
+- Compromise of the `SECRET_KEY` allows forging tokens
+
+## References
+- [JWT.io](https://jwt.io)
+- [FastAPI Security - OAuth2 with JWT](https://fastapi.tiangolo.com/tutorial/security/)
+
+---
+*Date: June 2026*

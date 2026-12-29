@@ -1,0 +1,346 @@
+---
+title: "Security Compliance — CRA and EU AI Act Self-Assessment"
+description: "2026-12-19 · Tracking issue: #1392"
+---
+<!--
+SPDX-FileCopyrightText: 2025 D4MAG3_WIZ4RD and contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+
+> **Important notice:** this document is an **informational self-assessment**
+> prepared by the project maintainer. **It does not constitute legal advice**
+> nor a declaration of conformity with any regulation. The applicability
+> conclusions are a reasoned reading of the legal texts and must be
+> revalidated before each regulatory milestone and upon any change to the
+> business or distribution model.
+
+**Assessment date:** 2026-12-19 · **Tracking issue:** [#1392](https://github.com/Axel-DaMage/joidy/issues/1392)
+
+---
+
+## 1. Purpose and scope
+
+Joidy is a self-hosted personal knowledge management system, distributed
+free of charge under the **AGPL-3.0-or-later** license through the
+following channels:
+
+- **GitHub Releases** — source code (tarball), installers
+  (`install.sh` / `install.ps1`), `SHA256SUMS.txt` and
+  `docker-compose.release.yml`.
+- **Docker Hub** — `d4mag3/joidy-{api,ai-service,worker,frontend}` images.
+- **AUR** — `joidy` package (`aur/PKGBUILD`, published via `aur-publish.yml`).
+- **Homebrew** — formula in `Axel-DaMage/homebrew-tap` (the `homebrew` job
+  in `publish.yml`).
+- **`git clone`** — source installation for development.
+
+This document summarizes (a) the applicability of **Regulation (EU)
+2024/2847** ("Cyber Resilience Act", CRA) and **Regulation (EU) 2024/1689**
+("EU AI Act"), (b) the project's vulnerability management policy under the
+terms of CRA Annex I, and (c) a gap assessment table against the CRA's
+essential requirements, with verifiable evidence in the repository.
+
+The project is maintained by **a single person, on a non-profit basis**
+with no monetization: there is no paid version, subscription, contracted
+support or hosted service. That circumstance is decisive for applicability
+(§2.2).
+
+---
+
+## 2. Regulation (EU) 2024/2847 — Cyber Resilience Act (CRA)
+
+### 2.1 Application timeline (verified against the official text)
+
+| Milestone | Date | Legal basis |
+|-----------|------|-------------|
+| Publication in the Official Journal of the EU | 20.11.2024 | OJ L, 2024/2847 |
+| Entry into force | **10.12.2024** | Art. 71.1 (twentieth day after publication) |
+| Chapter IV (conformity assessment bodies, arts. 35–51) | **11.06.2026** | Art. 71.2 |
+| **Art. 14** notification obligations (actively exploited vulnerabilities and severe incidents) | **11.09.2026** | Art. 71.2 — **already in force** as of this document |
+| Remaining obligations (Annex I essential requirements, EU declaration of conformity, CE marking…) | **11.12.2027** | Art. 71.2 |
+
+The full text is available on EUR-Lex:
+<https://eur-lex.europa.eu/eli/reg/2024/2847/oj>. Official summary by the
+European Commission:
+<https://digital-strategy.ec.europa.eu/en/policies/cra-summary>.
+
+### 2.2 Does the CRA apply to Joidy?
+
+**Key concept — "making available on the market" (Art. 3.22):** the supply
+of a product with digital elements for distribution or use on the EU market
+**in the course of a commercial activity**, regardless of whether a price is
+charged. Recital 15 clarifies that a commercial activity can exist
+**without charging** (indirect monetization, paid support beyond cost,
+data processing unrelated to product security, donations exceeding
+development costs). Conversely, **non-profit** donations are not a
+commercial activity, and recital 18 adds that free software **not monetized
+by its manufacturer** should not be considered a commercial activity, that
+regular releases alone do not imply a commercial character and that mere
+hosting on repositories or package managers (recital 20) does not by itself
+constitute "making available on the market".
+
+**Assessment for Joidy:**
+
+- Joidy is distributed **free of charge**, with no monetization, no paid
+  support and no hosted service → most likely it **falls outside the
+  scope of the CRA** because no commercial activity is involved.
+- Distribution via Docker Hub, AUR and Homebrew are package
+  managers/registries: on their own they do not make the distribution
+  commercial (recital 20).
+- **Scenarios that would change applicability** (see §6): accepting
+  donations that exceed costs, charging for support, offering a
+  managed/SaaS instance, integrating Joidy into third-party commercial
+  products, or any future monetization.
+- **"Open-source software steward" (Art. 3.14 and Art. 24):** a
+  "light-touch" regime for **legal persons** that sustainably support free
+  software **intended for commercial activities** (e.g. to integrate it
+  into monetized services or products). Joidy is currently a natural
+  person's project with no commercial intent, so this regime probably does
+  not apply either. If the project were ever constituted as an entity
+  (foundation, association) with stewards, Art. 24 would require a
+  documented and verifiable cybersecurity policy, promotion of voluntary
+  vulnerability reporting and cooperation with market surveillance
+  authorities.
+
+**Prudent conclusion:** although applicability is unlikely, the cost of
+maintaining the technical practices the CRA requires is low and they are
+already largely implemented; this document records them so that
+re-assessment is trivial if the business model changes.
+
+### 2.3 Relevant obligations if the CRA applied
+
+Summary of what would fall on the "manufacturer" (Art. 13) and on the
+notification regime already in force (Art. 14), to contextualize the table
+in §4:
+
+- **Documented cybersecurity risk assessment**, kept up to date throughout
+  the support period (Art. 13.2–13.3).
+- **Due diligence** with third-party components and **notifying
+  vulnerabilities found in third-party components** to their maintainer
+  (Art. 13.5–13.6).
+- **Effective vulnerability handling** per Annex I, Part II, for a
+  **support period** that — unless expected use is shorter than 5 years —
+  must be **at least 5 years** (Art. 13.8).
+- Each **security update** must remain available for a minimum of
+  **10 years** or the remainder of the support period, whichever is longer
+  (Art. 13.9). For substantially modified versions it is enough to comply
+  for the latest one if users of earlier versions can access it **free of
+  charge** (Art. 13.10) — compatible with SECURITY.md's "latest release
+  only" policy.
+- **EU declaration of conformity** and **CE marking** (arts. 28–30);
+  technical documentation and the declaration must be kept ≥10 years or
+  for the support period (Art. 13.13).
+- **Mandatory notification (Art. 14, in force since 11.09.2026):**
+  - **Actively exploited** vulnerability: early warning ≤24 h,
+    notification ≤72 h and final report ≤14 days after the corrective
+    measure.
+  - **Severe incident**: early warning ≤24 h, notification ≤72 h and final
+    report ≤1 month.
+  - Both are submitted through the **single reporting platform** (SRP)
+    operated by ENISA/the CSIRTs designated as coordinators (Art. 16).
+- **Voluntary reporting (Art. 15):** anyone may voluntarily report
+  vulnerabilities or incidents to a coordinator CSIRT or to ENISA; doing so
+  creates no additional obligations for the reporter.
+
+---
+
+## 3. Vulnerability management policy
+
+The project's operational policy lives in [SECURITY.md](https://github.com/Axel-DaMage/joidy/blob/development/SECURITY.md),
+hardened in PR [#1428](https://github.com/Axel-DaMage/joidy/pull/1428)
+(already merged; closes issue
+[#1389](https://github.com/Axel-DaMage/joidy/issues/1389)).
+
+### 3.1 Report intake (Annex I, Part II, point 6)
+
+Private channels, in order of preference:
+
+1. **GitHub Private Vulnerability Reporting (PVR)** — the repository's
+   "Security → Report a vulnerability". The report is only visible to the
+   reporter and the maintainer, allows coordinating the fix privately and
+   assigning a **GHSA/CVE** identifier. Verified: PVR is enabled on the
+   repository.
+2. **Email** — `d4mag3@duck.com`, for those who cannot use GitHub. No PGP
+   key is published; for sensitive details the GitHub channel is
+   recommended.
+
+**Never** open public issues, discussions or PRs containing vulnerability
+details.
+
+### 3.2 Triage and remediation targets
+
+The timelines are **targets** for a single-maintainer project, not
+contractual guarantees:
+
+| Stage | Target |
+|-------|--------|
+| Acknowledgement of receipt | 48 business hours |
+| Assessment (severity + scope) | 7 calendar days |
+| Patch (critical/high) | 30 days |
+| Patch (medium/low) | 90 days |
+| Disclosure embargo | up to 90 days or until a release with the fix exists |
+
+### 3.3 Coordinated disclosure and advisories (Annex I, Part II, points 4 and 5)
+
+- Each fixed vulnerability is published as a **GitHub Security Advisory**
+  (GHSA; CVE where applicable) with affected versions, severity, impact,
+  fixed version and mitigations; the fix also appears in the `Security`
+  section of [CHANGELOG.md](https://github.com/Axel-DaMage/joidy/blob/development/CHANGELOG.md).
+- Reporters are asked not to disclose until a release with the fix exists
+  (indicative 90-day embargo, extendable by mutual agreement; in case of
+  active exploitation a mitigation or advisory may be issued earlier).
+- There is no bug bounty program; the reporter is credited unless they
+  prefer anonymity.
+
+### 3.4 Supported versions and support period
+
+- Only the **latest published release** receives security fixes; there are
+  no backports to earlier versions or to modified forks/builds (supported
+  versions table in SECURITY.md).
+- The current `2.x` series already has a release marked as stable
+  (`Latest` on GitHub, no pre-release flag): `v2.2.1` (2026-12-19).
+  Earlier ones (`v2.2.0`, `v2.1.x` and prior) appear as pre-releases.
+- **CRA note:** Art. 13.10 allows complying only with the latest
+  substantially modified version provided users of earlier versions can
+  access the latest **for free** — the update channels (§3.5) are free.
+  The ≥5-year support period requirement of Art. 13.8 remains a **pending
+  decision** should the CRA ever apply (§4, last row): a personal project
+  probably could not maintain 5 years of active support; the natural
+  mitigation would be publishing the code (already AGPL) so third parties
+  can take over vulnerability handling after the support period (recital
+  61).
+
+### 3.5 Updates and distribution channels
+
+Fixes are distributed **without delay and free of charge** through the
+usual channels:
+
+- **GitHub Releases**: each release ships `SHA256SUMS.txt`
+  (source tarball, installers and `docker-compose.release.yml`) —
+  verification instructions in [INSTALL.md](https://github.com/Axel-DaMage/joidy/blob/development/INSTALL.md).
+- **Docker Hub**: `d4mag3/joidy-*` images; `docker-compose.release.yml`
+  pins the release tags and `IMAGE_TAG`/`@sha256:<digest>` allow
+  reproducible deployments.
+- **AUR**: the `PKGBUILD`/`.SRCINFO` carry the release tarball's real
+  `sha256sums`, injected by the release pipeline (`release.yml`);
+  `makepkg` verifies it automatically.
+- **Homebrew**: `publish.yml` updates the formula with the release
+  tarball's URL and `sha256`.
+- **On-host update**: `joidy update` (pulls the latest images and
+  recreates the containers) or reinstallation per
+  [INSTALL.md](https://github.com/Axel-DaMage/joidy/blob/development/INSTALL.md#actualización). The AUR package notifies after each
+  update; `joidy up`/`joidy restart` compare digests and, on an
+  interactive terminal, offer to apply new images.
+
+There is no automatic update mechanism: the operator decides when to
+update. For self-hosted software this is consistent; the CRA requirement
+of "automatic security updates where appropriate" (Annex I, Part I.2.c)
+would be assessed as "not applicable" unless an auto-update mechanism is
+added in the future.
+
+---
+
+## 4. Gap assessment against CRA Annex I
+
+Statuses: ✅ implemented · ⚠️ partial/pending merge · ❌ absent.
+
+| Area (CRA Annex I) | Status | Evidence | Next step |
+|---|---|---|---|
+| **SBOM** of distributed artifacts (Part II.1) | ✅ Done | Pipeline merged in PR [#1420](https://github.com/Axel-DaMage/joidy/pull/1420) (issue [#1386](https://github.com/Axel-DaMage/joidy/issues/1386) closed): `scripts/generate_sbom.sh` (SPDX + CycloneDX via syft), `scripts/check_licenses.py`, `scripts/generate_notices.py`, `docs/sbom.md`, `sbom` job in `publish.yml` (SBOMs as OCI referrers and GitHub attestations; only `THIRD-PARTY-NOTICES.txt` remains as a human-readable release asset) and source-mode preview in `ci.yml`. **OCI-referrer attach validated end-to-end in `v2.2.0`:** in the `publish.yml` run the `Attach SBOMs + notices as OCI referrers` steps (`oras attach` per service with retries, PR [#1805](https://github.com/Axel-DaMage/joidy/pull/1805)) and `Attest SBOM + notices provenance` finished green; in `v2.1.1` the attach had failed due to a registry DNS error (`server misbehaving`) | — |
+| **Coordinated disclosure** (Part II.5) | ✅ Done | [SECURITY.md](https://github.com/Axel-DaMage/joidy/blob/development/SECURITY.md) hardened in PR [#1428](https://github.com/Axel-DaMage/joidy/pull/1428) (merged; [#1389](https://github.com/Axel-DaMage/joidy/issues/1389) closed): PVR + email, timelines, 90-day embargo, GHSA. PVR enabled (verified via GitHub API) | — |
+| **Secure by default configuration** (Part I.2.b) | ✅ Done | `BIND_ADDR` defaults to `127.0.0.1` ([docker-compose.yml](https://github.com/Axel-DaMage/joidy/blob/development/docker-compose.yml)); `POWER_MANAGEMENT_ENABLED=false` by default (Docker socket not mounted, mutation routes not registered — SECURITY.md); containers run as non-root user (`USER app`/`node` in the Dockerfiles); security headers (`api/middleware/security_headers.py`); mandatory JWT on data endpoints; rate limiting (`api/middleware/rate_limit.py`) | — |
+| **Signed/verifiable releases and provenance** | ✅ Done | `SHA256SUMS.txt` per release, installers pinned to immutable tags, sha256 in AUR/Homebrew, OCI labels (`licenses`, `source`, `revision`, `vendor`) in `publish.yml`, `gh release create --verify-tag`. Issue [#1297](https://github.com/Axel-DaMage/joidy/issues/1297) **closed**: **cosign keyless** signing of the 4 images green in the `v2.1.1` and `v2.2.0` runs (`sign` job in `publish.yml`) and BuildKit SLSA/SBOM attestations (`provenance: true`, `sbom: true`) attached as OCI referrers on every push (`cosign verify-attestation`). **Validated in `v2.2.0`:** the `Attest SBOM + notices provenance` step (`actions/attest-build-provenance`, GitHub attestation store) finished green — verifiable with `gh attestation verify <asset> --repo Axel-DaMage/joidy` | — |
+| **Install-channel integrity** | ✅ Done | PR [#1419](https://github.com/Axel-DaMage/joidy/pull/1419) merged: installers pinned to releases, checksums, AUR with real sha256, pinned compose, OCI labels; `dist-smoke.yml` workflow covers the distribution paths in CI; base images pinned by multi-arch digest (PR [#1427](https://github.com/Axel-DaMage/joidy/pull/1427) merged, [#1391](https://github.com/Axel-DaMage/joidy/issues/1391) closed) | — |
+| **Dependency and vulnerability monitoring** | ✅ Done | [`.github/workflows/codeql.yml`](https://github.com/Axel-DaMage/joidy/blob/development/.github/workflows/codeql.yml) (Python + JS/TS SAST, weekly + PR); [`.github/dependabot.yml`](https://github.com/Axel-DaMage/joidy/blob/development/.github/dependabot.yml) (grouped weekly pip/npm/actions updates, monthly docker); [`.github/workflows/dependabot-alerts.yml`](https://github.com/Axel-DaMage/joidy/blob/development/.github/workflows/dependabot-alerts.yml) (daily gate on HIGH/CRITICAL alerts >7 days old); `security` job in `ci.yml`: bandit, pip-audit ×3, `npm audit --audit-level=high`, **trivy** filesystem scan (HIGH/CRITICAL blocking, `.trivyignore` for reviewed exceptions) | Maintain; watch trivy false positives |
+| **License identification** | ✅ Done | [LICENSE](https://github.com/Axel-DaMage/joidy/blob/development/LICENSE) with the full AGPL-3.0 text ([#1383](https://github.com/Axel-DaMage/joidy/issues/1383) closed via #1413; migrated from GPL-3.0 to AGPL-3.0 per the maintainer's decision in [#1396](https://github.com/Axel-DaMage/joidy/issues/1396)); `NOTICE` with SPDX identifier `AGPL-3.0-or-later`; OCI `licenses` label; SPDX `license` field in manifests (`pyproject.toml`, `cli/pyproject.toml`, `aur/PKGBUILD` — [#1388](https://github.com/Axel-DaMage/joidy/issues/1388) closed via #1429); bulk REUSE annotation in `REUSE.toml` + `reuse lint` gate in CI and pre-commit (`.github/workflows/reuse.yml`, PR [#1429](https://github.com/Axel-DaMage/joidy/pull/1429) merged) — [#1384](https://github.com/Axel-DaMage/joidy/issues/1384) **closed**: the repository is REUSE 3.0 compliant via `REUSE.toml` instead of per-file SPDX headers | — |
+| **Data encryption at rest** (Part I.2.e) | ✅ Done | "Data encryption at rest" section of [SECURITY.md](https://github.com/Axel-DaMage/joidy/blob/development/SECURITY.md) (#1286, #1329): Fernet (AES-128-CBC + HMAC) via `EncryptedText` (`api/encryption.py`), migration `f8a9b0c1d2e3`, documented exceptions; `BACKUP_ENCRYPTION_KEY` encrypts dumps (`*.dump.enc`, AES-256-CBC/PBKDF2) | — |
+| **Logging and monitoring** (Part I.2.l) | ⚠️ Partial | `/metrics` Prometheus endpoint in the API ([docs/MONITORING.md](/docs/monitoring), `docker-compose.monitoring.yml` with Prometheus + Grafana); `/metrics` and `/health` in the worker; rate limiting with logging. **There is no dedicated security audit log** (accesses, authentication events) | Evaluate whether a dedicated audit log adds value; document retention |
+| **Update mechanism** (Part I.2.c, Part II.7–8) | ⚠️ Partial | `joidy update`/`joidy pull`/`joidy up`/`joidy restart` ([scripts/joidy.sh](https://github.com/Axel-DaMage/joidy/blob/development/scripts/joidy.sh)); releases on all channels; pinned `docker-compose.release.yml`; no auto-update (operator pull model: pulling new images requires TTY confirmation or `joidy update`). Updates are free and without delay | Document as a design decision; reevaluate if auto-update is added |
+| **Support period ≥5 years** (Art. 13.8, only if applicable) | ❌ Not implemented | Current policy: only the latest release gets fixes, no backports (SECURITY.md). Compatible with Art. 13.10 but not with a formal 5-year support period | Deliberate project decision; if the CRA applied, consider publishing an EOL/source-available handoff (recital 61) |
+
+\* The statuses reflect the repository as of 2026-12-19. The cited
+compliance PRs (#1419, #1420, #1427, #1428, #1429, #1805) are already
+merged; the issues they closed (#1297, #1383, #1384, #1386, #1388, #1389,
+#1391, #1395, #1396) appear as closed. This document must be updated when
+the remaining statuses change (§6).
+
+---
+
+## 5. Regulation (EU) 2024/1689 — EU AI Act (summary)
+
+The AI Act entered into force in August 2024 with phased application
+(prohibitions from Feb. 2025, obligations for GPAI models from Aug. 2025,
+most of the rest from 2026–2027). Applicability for Joidy (issue
+[#1395](https://github.com/Axel-DaMage/joidy/issues/1395)):
+
+- `ai-service` is an **integrator/deployer** of third-party GPAI models
+  (Gemini by default; OpenAI, Anthropic, Cohere, Ollama and OpenRouter
+  optional). Model-level obligations fall on the providers.
+- The current feature set **does not appear to be high-risk** (Annex III:
+  no profiling, biometrics or decision automation) → deployer obligations
+  are light.
+- **Art. 50 (transparency):** users interacting with an AI system must be
+  aware of it. The `/ai` chat implies it; silent background operations
+  (embeddings, note classification) are documented in
+  [docs/ai-transparency.md](/docs/ai-transparency) (PR
+  [#1441](https://github.com/Axel-DaMage/joidy/pull/1441)): which data is
+  sent to which provider, default models and opt-out behavior — with an
+  empty `GEMINI_API_KEY` the AI features disable cleanly. UI disclosure was
+  implemented with the `AiDisclosure` component (issue
+  [#1395](https://github.com/Axel-DaMage/joidy/issues/1395), closed).
+- **Reassess** if future features drift toward Annex III territory.
+
+---
+
+## 6. Review cadence
+
+This document must be re-evaluated:
+
+1. **Before 11.12.2027** (general CRA application) — review the §4 table
+   and the §2.2 conclusion.
+2. **Upon any change to the business or distribution model**: monetization
+   (donations exceeding costs, paid support), SaaS/managed instances,
+   commercial integration by third parties, license change
+   (already done: migration to AGPL-3.0-or-later in #1396) or new
+   distribution channels.
+3. **After each major release** or when the supported-versions policy
+   changes (impact on the Art. 13.8 support period requirement).
+4. **After each `publish.yml` release**, to confirm that the SBOM
+   OCI-referrer attach and the provenance attestation remain green
+   (validated for the first time in `v2.2.0`; §4).
+
+Issues feeding this review: [#1392](https://github.com/Axel-DaMage/joidy/issues/1392)
+(CRA, umbrella — still open). Already closed thanks to this effort:
+[#1297](https://github.com/Axel-DaMage/joidy/issues/1297)
+(release provenance/signing),
+[#1383](https://github.com/Axel-DaMage/joidy/issues/1383) (LICENSE with the
+full AGPL-3.0 text), [#1384](https://github.com/Axel-DaMage/joidy/issues/1384)
+(REUSE 3.0 via `REUSE.toml` in #1429),
+[#1386](https://github.com/Axel-DaMage/joidy/issues/1386) (SBOM),
+[#1388](https://github.com/Axel-DaMage/joidy/issues/1388) (license
+metadata), [#1389](https://github.com/Axel-DaMage/joidy/issues/1389)
+(SECURITY.md), [#1391](https://github.com/Axel-DaMage/joidy/issues/1391)
+(base-image digest pinning),
+[#1395](https://github.com/Axel-DaMage/joidy/issues/1395) (EU AI Act —
+transparency and UI disclosures in #1441) and
+[#1396](https://github.com/Axel-DaMage/joidy/issues/1396) (license
+decision: AGPL-3.0-or-later).
+
+---
+
+## 7. Sources
+
+- Regulation (EU) 2024/2847 (CRA), full text on EUR-Lex:
+  <https://eur-lex.europa.eu/eli/reg/2024/2847/oj>
+- Official CRA summary (European Commission):
+  <https://digital-strategy.ec.europa.eu/en/policies/cra-summary>
+- CRA entry into force (press release, 10.12.2024):
+  <https://digital-strategy.ec.europa.eu/en/news/cyber-resilience-act-enters-force-make-europes-cyberspace-safer-and-more-secure>
+- CRA single reporting platform (ENISA):
+  <https://www.enisa.europa.eu/news/the-cra-single-reporting-platform-is-launched>
+- Regulation (EU) 2024/1689 (EU AI Act):
+  <https://eur-lex.europa.eu/eli/reg/2024/1689/oj>
+- Related repository documents: [SECURITY.md](https://github.com/Axel-DaMage/joidy/blob/development/SECURITY.md),
+  [INSTALL.md](https://github.com/Axel-DaMage/joidy/blob/development/INSTALL.md), [RELEASE.md](https://github.com/Axel-DaMage/joidy/blob/development/RELEASE.md),
+  [PRIVACY.md](https://github.com/Axel-DaMage/joidy/blob/development/PRIVACY.md), [docs/MONITORING.md](/docs/monitoring),
+  [docs/configuration.md](/docs/configuration).

@@ -182,5 +182,19 @@
     "footerNav": "Footer",
     "communityNav": "Community",
     "docsNav": "Docs"
+  },
+  "docs": {
+    "menu": "DOCUMENTATION MENU",
+    "menuOpen": "MENU",
+    "menuClose": "CLOSE",
+    "overview": "← Docs Overview",
+    "onThisPage": "On this page",
+    "guidesHeading": "Guides",
+    "sections": {
+      "guides": "Guides",
+      "principal": "Documentation",
+      "reference": "Guides & Reference",
+      "adr": "Architecture Decision Records"
+    }
   }
 }

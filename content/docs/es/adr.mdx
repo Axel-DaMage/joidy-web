@@ -1,0 +1,33 @@
+---
+title: "Architecture Decision Records (ADR)"
+description: "Este directorio contiene todos los ADRs del proyecto Joidy. Cada ADR documenta una"
+---
+Este directorio contiene todos los ADRs del proyecto Joidy. Cada ADR documenta una
+decisión arquitectónica significativa, su contexto y sus consecuencias.
+
+## Índice
+
+| ADR | Título | Estado |
+|-----|--------|--------|
+| [0001](/docs/adr/0001-sveltekit-for-frontend) | SvelteKit para el Frontend | Aceptado |
+| [0002](/docs/adr/0002-sqlite-for-development) | SQLite + sqlite-vec para Desarrollo | Supercedado por 0004 |
+| [0003](/docs/adr/0003-jwt-authentication) | Autenticación JWT | Aceptado |
+| [0004](/docs/adr/0004-postgresql-pgvector) | PostgreSQL + pgvector como Base de Datos Principal | Aceptado |
+| [0005](/docs/adr/0005-rate-limiting-strategy) | Rate Limiting en Memoria | Aceptado |
+| [0006](/docs/adr/0006-websocket-realtime) | WebSocket para Comunicación en Tiempo Real | Aceptado |
+| [0007](/docs/adr/0007-agpl-license) | Migración de Licencia GPL-3.0 → AGPL-3.0-or-later | Aceptado |
+
+## Formato
+
+Todos los ADRs siguen una plantilla consistente con estas secciones:
+- **Estado**: Aceptado / Supercedado / Obsoleto
+- **Contexto**: por qué era necesaria esta decisión
+- **Decisión**: qué se decidió
+- **Consecuencias**: impactos positivos y negativos
+- **Referencias**: enlaces a recursos relevantes
+
+## Cómo añadir un nuevo ADR
+
+1. Crea un nuevo archivo `NNNN-short-title.md` (número con relleno de ceros)
+2. Sigue la plantilla anterior
+3. Añade una entrada a la tabla del índice en este README

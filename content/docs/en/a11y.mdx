@@ -1,0 +1,36 @@
+---
+title: "Accessibility (a11y) in Joidy"
+description: "Joidy aims to be usable by as many people as possible. This guide summarizes the criteria and patterns applied in the frontend."
+---
+Joidy aims to be usable by as many people as possible. This guide summarizes the criteria and patterns applied in the frontend.
+
+## General principles
+
+- **WCAG 2.1 AA** as the minimum target.
+- Correct use of `lang="es"` in `app.html`.
+- Color contrast respected in both dark and light themes.
+- Full keyboard navigation.
+- Visible focus states on all interactive controls.
+
+## Patterns per component
+
+| Pattern | Implementation |
+|--------|----------------|
+| Buttons | Real `button`, not a `div` with `on:click`. If it is an icon, use `aria-label`. |
+| Modals | `role="dialog"`, `aria-modal="true"`, `focusTrap` to cycle focus. |
+| Cards | `role="button"` or `tabindex` only when clickable; `Enter`/`Space` keyboard handler. |
+| Forms | `label` associated with every input, error messages with `aria-describedby`. |
+| Icons | If not accompanying text, use `aria-label` or `aria-hidden="true"`. |
+| Notifications | `role="status"` or `role="alert"` on toasts. |
+
+## Manual checklist
+
+- [ ] Can the entire UI be navigated with `Tab`?
+- [ ] Do modals trap focus and close with `Escape`?
+- [ ] Do screen readers correctly announce loading and error states?
+- [ ] Is the contrast between text and background at least 4.5:1?
+
+## Resources
+
+- [WCAG 2.1](https://www.w3.org/WAI/WCAG21/quickref/)
+- [A11y Project](https://www.a11yproject.com/)

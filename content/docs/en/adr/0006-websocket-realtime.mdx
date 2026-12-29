@@ -1,0 +1,50 @@
+---
+title: "ADR 006: WebSocket for Real-Time"
+description: "Joidy needs real-time notifications for:"
+---
+## Status
+Accepted
+
+## Context
+Joidy needs real-time notifications for:
+- Vault sync conflicts
+- Gamification progress updates
+- Worker task status (daily writes, sync)
+- Push notifications
+
+Options considered:
+- **WebSocket**: Bidirectional, persistent, low latency
+- **Server-Sent Events (SSE)**: Unidirectional, simpler
+- **Polling**: Simple, but inefficient
+
+## Decision
+Use **WebSocket** for real-time communication between frontend and API.
+
+### Rationale
+1. **Bidirectional**: The frontend can send and receive messages
+2. **Persistent**: A single reusable connection
+3. **Low latency**: No HTTP overhead per message
+4. **Native FastAPI**: Built-in support via `@app.websocket("/ws")`
+
+## Consequences
+
+### Positive
+- Instant notifications without polling
+- Lower server load than polling
+- Support for bidirectional messages
+
+### Negative
+- Requires reconnection handling on the frontend
+- Hard to scale horizontally (sticky sessions or Redis pub/sub)
+- WebSocket auth is different (token in query param or initial header)
+
+## Notes
+- The `/ws` endpoint is public (no JWT) but validates the connection after the handshake
+- The frontend uses automatic reconnection with exponential backoff
+
+## References
+- [FastAPI WebSocket](https://fastapi.tiangolo.com/advanced/websockets/)
+- [WebSocket API - MDN](https://developer.mozilla.org/en-US/docs/Web/API/WebSocket)
+
+---
+*Date: June 2026*

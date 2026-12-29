@@ -1,0 +1,131 @@
+---
+title: Referencia de la API
+description: Referencia completa de la API REST del backend de Joidy.
+---
+
+# Referencia de la API
+
+URL base: `http://localhost:8000` (FastAPI, documentación interactiva en `/docs` — deshabilitada cuando `APP_ENV=production`). ~290 operaciones en ~38 grupos; el índice generado autoritativo es [`docs/api.md` upstream](https://github.com/Axel-DaMage/joidy/blob/development/docs/api.md).
+
+## Autenticación
+
+Todos los endpoints de datos/mutación requieren un JWT obtenido de `POST /auth/login` y rotado vía `POST /auth/refresh`:
+
+```text
+Authorization: Bearer <access_token>
+```
+
+**Endpoints públicos** (sin JWT): `GET /`, `GET /health`, `GET /health/ready`, `GET /health/cache`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/status`, `GET /config/setup-status`, `POST /config/setup` (solo-loopback mientras no haya contraseña configurada), `GET /notes/shared/{share_token}` (enlaces públicos para compartir), más los webhooks sin autenticar y los callbacks OAuth indicados abajo.
+
+**Otros esquemas de autenticación:**
+
+| Esquema | Usado por |
+|---------|-----------|
+| `?token=<jwt>` | WebSocket `/ws` |
+| `OBSIDIAN_WEBHOOK_SECRET` o JWT | `POST /webhook/obsidian`, `POST /webhook/obsidian/legacy` |
+| Header `TELEGRAM_WEBHOOK_SECRET` | `POST /telegram/webhook` |
+| HMAC `X-Hub-Signature-256` | `POST /integrations/github/webhook` |
+| Token de verificación de Strava | `GET`/`POST /integrations/strava/webhook` |
+| Parámetro `state` firmado | Callbacks OAuth bajo `/integrations/*` |
+| `Bearer <INTERNAL_API_TOKEN>` | Servicio a servicio: worker → `/notes`, `/vault` |
+| `X-Internal-Secret: <INTERNAL_SECRET>` | API → ai-service (interno) |
+
+Los **errores** siguen el estándar de FastAPI: `{"detail": "..."}`. La **paginación** usa los query params `skip`/`limit` donde se admite.
+
+## Limitación de peticiones
+
+- 60 req/min para IPs anónimas, 120 req/min para usuarios autenticados
+- Headers `X-RateLimit-*` en las respuestas
+- La IP del cliente se toma de `X-Forwarded-For` **solo** cuando el peer está en `TRUSTED_PROXIES`
+
+## Routers
+
+### auth — `/auth`
+`POST /auth/login` (devuelve `TokenResponse`) · `POST /auth/refresh` (familias rotativas de refresh tokens) · `POST /auth/logout` (invalida la familia) · `GET /auth/status`. No hay endpoint de auto-registro — el usuario único lo aprovisiona el asistente de configuración.
+
+### notes — `/notes`
+`GET /notes/` (skip/limit, filtros) · `POST /notes/` · `GET|PUT|DELETE /notes/{id}` · `GET /notes/source-paths` · `POST /notes/search/semantic` · `GET /notes/{id}/backlinks` · `GET /notes/{id}/similar` · `POST /notes/{id}/accept-tag` · operaciones masivas (`bulk-delete`, `bulk-tag`, `bulk-untag`, `by-path`, `rebuild-derived`) · gestión de la dead-letter de embeddings.
+
+### collaboration — enlaces para compartir e internals de yjs
+`GET|POST /notes/{id}/shares` · `PATCH|DELETE /notes/{id}/shares/{share_id}` — crea, actualiza y revoca enlaces para compartir con ámbito por roles · `GET /notes/{id}/collaborators` · `GET /notes/shared/{share_token}` — **público**, resuelve un token para las páginas `/shared/[token]`. Los internos `POST /internal/collab/notes/{id}/authorize` y `GET|PUT /internal/collab/notes/{id}/crdt` sirven al servidor en tiempo real yjs.
+
+### tags — `/tags`  ·  folders — `/folders`
+`GET|POST /tags/` · `PUT /tags/{id}/parent` · `GET /tags/graph` — tags jerárquicos. `GET /folders/` · `POST /folders/` · `DELETE /folders/{path}`.
+
+### skills — `/skills`  *(UI en desarrollo)*
+`GET /skills/` · `GET /skills/tree` · `POST /skills/sync` — lectura del árbol de habilidades y sincronización con el vault.
+
+### gamification — `/gamification`
+`GET /gamification/stats` · `GET /gamification/streak-history` · `GET /gamification/recent-events` · `POST /gamification/ping` (ping de actividad diaria) · `POST /gamification/pomodoro` — otorga **+15 XP**; el cuerpo acepta `minutes` y un `pomodoro_id` idempotente · `POST /gamification/streak/freeze`.
+
+### achievements — `/achievements`
+`GET /achievements/` (catálogo + estado de desbloqueo, persistido en Postgres) · `POST /achievements/unlock` — idempotente, el catálogo es del lado del servidor.
+
+### goals — `/goals`
+`GET /goals/` · `POST /goals/` · `GET|PUT|DELETE /goals/{id}` · `GET /goals/streak` · `PATCH /goals/sort` · `GET /goals/execution-queue` · pipeline de revisión (`review/status`, `review/settings`, `review/decision`, `review/complete`) · `POST /goals/{id}/pause` · `POST /goals/{id}/resume` · `GET|POST /goals/{id}/content` · `POST /goals/{id}/complete` · `POST /goals/{id}/fail` · `POST /goals/{id}/resolve-removal`.
+
+Admite ordenación por prioridad, notas reales vinculadas, archivado, tareas puntuales, modos rollover / snowball / daily-reset, rachas snowball persistentes, auto-sugerencia de icono.
+
+### inbox — `/inbox`  ·  ritual — `/ritual`
+`GET /inbox` · `POST /inbox/triage` — captura/triage de cero decisiones para el panel de hoy. `GET /ritual/today` · `POST /ritual/startup/step` · `POST /ritual/startup/complete` · `POST /ritual/startup/skip` · `POST /ritual/close` · `GET /ritual/shortlist` — el ritual diario; el XP premia la ejecución (+40 en `ritual_primary_completed`).
+
+### mood — `/mood`
+`POST /mood/` (check-in diario) · `GET /mood/today` · `GET /mood/history` · `GET /mood/stats`
+
+### personal_streaks — `/personal-streaks`
+`GET /personal-streaks/categories` · `GET /personal-streaks/stats` · CRUD sobre `/personal-streaks/` · `checkin` por racha (POST/DELETE), `freeze`, `fail-day`, `history`.
+
+### calendar_tasks — `/calendar`
+`GET|POST /calendar/tasks` · `PATCH|DELETE /calendar/tasks/{id}` · `POST /calendar/tasks/{id}/done` · `POST /calendar/tasks/{id}/duplicate` · `GET /calendar/tasks/execution-queue` · `GET /calendar/day-metrics`. Las tareas completadas otorgan +5 XP (+3 cuando no tienen hora).
+
+### planning — `/planning`
+`GET|POST /planning/assignments` — slots de planificación del día; `day_fully_planned` (+15 XP) se dispara en la ejecución, cuando se completa la última tarea abierta del día.
+
+### focus — `/focus`  *(UI en desarrollo)*
+`GET|POST /focus/sessions` · `POST /focus/sessions/{id}/events` · `POST /focus/sessions/{id}/finish` · `GET /focus/stats` · `GET|PUT /focus/rules` · presets/export/import para reglas de filtrado web. Una sesión limpia otorga +25 XP.
+
+### ai — `/ai`
+`POST /ai/classify` · `GET /ai/usage` · `POST /ai/cluster` · `POST /ai/daily-recap` · `POST /ai/chat` + `POST /ai/chat/stream` (SSE) + `GET|DELETE /ai/chat/history` · `POST /ai/plan-suggest`. Se proxea internamente a `ai-service`; la UI del chat está dev-gated.
+
+### integrations
+
+| Router | Estado | Notas |
+|--------|--------|-------|
+| `/integrations/gmail` | activa | Gmail nativo: cuentas + OAuth (`accounts`, `accounts/auth`, callback), listar/obtener/enviar mensajes + ops de archive/trash/read/star, etiquetas, adjuntos, `watch` de Pub/Sub (GET/POST/DELETE), `history` |
+| `/integrations/google` | activa | Cliente OAuth público compartido (`auth`, `callback`, `connect`, `status`, `disconnect`); `status`/`sync` de Calendar + CRUD completo de eventos con **write-back**; endpoints de lectura de Tasks, Gmail y Contacts |
+| `/integrations/contacts` | activa | Scaffolding CRUD de contactos; UI `/contactos` dev-gated |
+| `/integrations/github` | activa | Webhook (HMAC), status/user, repos + db, orgs, issues/PRs/commits/activity, `vault/init-repo` |
+| `/integrations/spotify` | backend activo | OAuth + control de reproducción + top/playlists; frontend dev-gated |
+| `/integrations/strava` | backend activo | OAuth + activities/athlete/stats/`sync` + webhook; XP al sincronizar; frontend dev-gated |
+
+### telegram — `/telegram`
+`POST /telegram/webhook` (sin autenticar, validado por secreto — comandos del bot `/note /goal /checkin /ask /status /help`) · `PUT|DELETE /telegram/webhook` gestionan la URL del webhook · `GET /telegram/status` (JWT).
+
+### obsidian — `/webhook/obsidian`
+`POST /webhook/obsidian` · `POST /webhook/obsidian/legacy` — push de sincronización bidireccional desde el plugin del vault; autenticado por `OBSIDIAN_WEBHOOK_SECRET` o JWT.
+
+### sync — `/sync`  ·  vault — `/vault`
+`GET /sync/status` · `GET /sync/conflicts` · `POST /sync/resolve/{note_id}` · `POST /vault/write-daily` · `POST /vault/write-objectives` · `POST /vault/write-skills` · `POST /vault/restore-goals`.
+
+**Sincronización git del vault:** `POST|DELETE /vault/git/link` · `GET /vault/git/status` · `POST /vault/git/pull` · `POST /vault/git/push` · `POST /vault/git/commit` · `GET|PUT /vault/git/conditions` (+ `conditions/reset`) · `GET|PUT /vault/git/gitignore`.
+
+### export — `/export`  ·  upload — `/upload`
+`GET /export/notes/markdown` · `GET /export/notes/html` · `GET /export/notes/zip`. `POST /upload/image` · `POST /upload/file` (JWT, extensiones derivadas del mime, rutas sanitizadas, tamaño limitado).
+
+### stats — `/stats`  ·  analytics — `/analytics`
+`GET /stats/system` · `GET /stats/activity` · `GET /analytics/dashboard` · `GET /analytics/overview` · `GET /analytics/github` · `POST /analytics/track` · `GET /analytics/usage`.
+
+### config — `/config`  ·  user-settings — `/user-settings`
+`GET|POST /config` · `GET /config/keys` · `GET /config/gamification` · `GET /config/setup-status` (público) · `POST /config/setup` (público, solo-loopback, política de contraseñas) · `GET|PUT /user-settings/{key}` para blobs arbitrarios de ajustes.
+
+### metrics — `/metrics`
+Endpoint de scrape de Prometheus (lo exponen api y worker).
+
+### push — `/push`
+`GET /push/vapid-public-key` · `POST /push/subscribe` · `POST /push/unsubscribe` · `POST /push/test` — firmado con VAPID, los endpoints de suscripción se validan contra SSRF.
+
+### system — `/system` (opt-in)
+Solo se registra cuando `POWER_MANAGEMENT_ENABLED=true`: `GET /system/power/status` · `POST /system/power/sleep` · `POST /system/power/wake` · `POST /system/power/shutdown`.
+
+### websocket — `/ws`
+Eventos en tiempo real; JWT vía query param `?token=`.

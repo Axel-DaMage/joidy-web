@@ -1,0 +1,60 @@
+---
+title: Integraciones
+description: Gmail, Google Calendar, GitHub, Telegram, Obsidian, proveedores de IA e integraciones OAuth en desarrollo.
+---
+
+# Integraciones
+
+## Gmail — activa (nativa)
+
+Gmail es una **integración de primera clase** — no requiere ningún motor de workflows externo:
+
+- Conexión OAuth en `/integrations/gmail` (multi-cuenta)
+- Cliente de correo completo en `/gmail`: bandeja de entrada, etiquetas, leído/no leído, destacar, archivar, papelera, enviar, adjuntos
+- **Pub/Sub watch** de la API de Gmail para sincronización push — define `GOOGLE_GMAIL_PUBSUB_TOPIC`
+- Requiere tu **propio cliente OAuth de Google** con scopes de Gmail (`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`/`GOOGLE_REDIRECT_URI`); el cliente público compartido solo cubre Calendar/Tasks/Contacts
+
+## Google Calendar — activa
+
+- Sincronización incremental vía `syncToken`; un HTTP 410 dispara una re-sincronización completa automáticamente
+- **Write-back**: los eventos que creas, editas o eliminas en Joidy se sincronizan a Google (`GET|POST|PATCH|DELETE /integrations/google/calendar/events`)
+- Eventos cacheados en tablas locales de Postgres; vistas del frontend `/calendar` (mes/semana/agenda/año)
+- Pull periódico del worker cada `CALENDAR_SYNC_INTERVAL` segundos (900 por defecto)
+- Las `calendar_tasks` planificables con recurrencia y recordatorios otorgan XP al completarse (+5 con hora, +3 sin hora)
+
+**Google Tasks**: backend de solo lectura (`GET /integrations/google/tasks`), sin frontend.
+**Google Contacts**: endpoint de lectura más scaffolding CRUD en `/integrations/contacts`; la UI `/contactos` está en desarrollo (dev-gated).
+
+## GitHub — activa
+
+- Tres vías de conexión: OAuth (device/web flow vía `GITHUB_CLIENT_ID`/`SECRET`), PAT (`GITHUB_TOKEN` + `GITHUB_USERNAME`), o solo nombre de usuario
+- Webhooks (`GITHUB_WEBHOOK_SECRET`/`GITHUB_WEBHOOK_URL`, verificados con `X-Hub-Signature-256`)
+- Selector de org/repo para vincular repos y orgs con un clic, feeds de issues/PRs/commits/actividad — página unificada de Ajustes
+
+## Bot de Telegram — activo
+
+- Captura rápida: `TELEGRAM_BOT_TOKEN` + webhook (`POST /telegram/webhook`, validado con secret-token, sin JWT)
+- Comandos: `/note`, `/goal`, `/checkin`, `/ask`, `/status`, `/help`
+- Restríngelo a tu cuenta con `TELEGRAM_ALLOWED_USER_ID`; la URL del webhook se gestiona con `PUT|DELETE /telegram/webhook`
+
+## Obsidian — bidireccional
+
+- Un watcher del sistema de archivos en el worker importa los cambios desde `OBSIDIAN_VAULT_PATH` (debounce de 2 s + log de recuperación ante caídas)
+- `POST /webhook/obsidian` recibe pushes del plugin del vault — autentica con `OBSIDIAN_WEBHOOK_SECRET` (o JWT)
+- Las rutas del vault se sanitizan en el servidor; `POST /vault/restore-goals` reconstruye el estado de las metas desde las notas
+- **Sincronización Git** (opt-in): replica el vault a un remoto git — pull al arrancar, commit/push periódico, allowlist de hosts, estrategia de merge. Consulta el bloque `GIT_SYNC_*` en [Configuración](/docs/configuration)
+
+## Proveedores de IA — activos
+
+Embeddings, búsqueda semántica, clasificación, clustering y resumen diario están respaldados por una factoría de proveedores: **Gemini** (principal), **OpenAI** (+ compatibilidad vía `OPENAI_BASE_URL`), **Anthropic**, **Cohere**, **Ollama**, **OpenRouter**. La UI de chat `/ai` está en desarrollo (dev-gated).
+
+## Spotify y Strava — backends activos, UIs en desarrollo
+
+- **Spotify**: OAuth + control de reproducción, listas de reproducción actual/recientes/top, endpoints de playlists en `/integrations/spotify`
+- **Strava**: OAuth + sincronización de actividades + webhooks en `/integrations/strava`; las actividades otorgan XP (+5 por actividad, +25 bonus semanal)
+
+Ambos incluyen backends completos, pero las páginas frontend `/spotify` y `/strava` están dev-gated — trátalas como beta.
+
+## Web push
+
+Endpoints de suscripción `/push` para notificaciones PWA — firmados con VAPID, con validación SSRF de los endpoints de suscripción.

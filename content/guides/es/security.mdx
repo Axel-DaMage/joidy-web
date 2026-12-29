@@ -1,0 +1,45 @@
+---
+title: Seguridad
+description: Modelo de autenticación, hardening y política de divulgación.
+---
+
+# Seguridad
+
+## Modelo de autenticación
+
+- **JWT requerido** en todos los endpoints de datos/mutación — `Authorization: Bearer <token>` desde `POST /auth/login`, rotado vía `POST /auth/refresh` (familias de refresh tokens, `POST /auth/logout` invalida la familia)
+- El usuario único lo aprovisiona el asistente de configuración del primer arranque (`POST /config/setup`), solo-loopback, aplicando una política de contraseñas; la contraseña se almacena hasheada con bcrypt (`AUTH_PASSWORD`, `BCRYPT_ROUNDS`)
+- La superficie pública es mínima: `/`, `/health*`, `/config/setup-status`, `POST /config/setup`, `/auth/*`, `GET /notes/shared/{share_token}` (enlaces públicos para compartir), callbacks OAuth firmados con `state`, y los webhooks de abajo
+- El WebSocket `/ws` se autentica vía `?token=`; el servidor de colaboración yjs solo alcanza la API a través de `/internal/collab/*`
+- Los webhooks tienen sus propios esquemas: `OBSIDIAN_WEBHOOK_SECRET`, header secret-token de Telegram, HMAC `X-Hub-Signature-256` de GitHub, token de verificación de Strava
+- Tráfico interno: API → ai-service usa `X-Internal-Secret: <INTERNAL_SECRET>`; el worker llama a `/notes`/`/vault` con `Bearer <INTERNAL_API_TOKEN>`
+- Los enlaces para compartir acuñan tokens imposibles de adivinar, revocables, con roles y expiración opcional
+
+## Exposición de red
+
+- `frontend:3000`, `api:8000` e `yjs:8003` se publican al host, vinculados a `127.0.0.1` por defecto (`BIND_ADDR` para cambiarlo)
+- `ai-service:8002`, `worker:8001` y `postgres:5432` solo existen en la red de Compose
+- `PUBLIC_API_URL` / `PUBLIC_YJS_URL` existen para configuraciones de reverse proxy con hosts separados
+
+## Hardening
+
+- Cabeceras de seguridad: CSP, `nosniff`, `frame-ancestors`
+- Nonces de estado OAuth (CSRF) en los flujos de Google, Gmail, GitHub, Spotify y Strava
+- Validación SSRF de los endpoints de suscripción web-push y la allowlist `GIT_SYNC_ALLOWED_HOSTS`
+- Limitación de peticiones — 60/min anónimas, 120/min autenticadas; `X-Forwarded-For` solo es confiable desde `TRUSTED_PROXIES`
+- `.env` y dumps de backup escritos con permisos 0600; `BACKUP_ENCRYPTION_KEY` opcional para dumps en reposo
+- Sanitización de rutas del vault en todas las operaciones del sistema de archivos
+- Uploads: autenticados, extensiones derivadas del mime, rutas sanitizadas, límites de tamaño
+- El `/config/setup` del primer arranque es solo-loopback y aplica una política de contraseñas
+
+## Riesgo de la gestión de energía
+
+`POWER_MANAGEMENT_ENABLED` monta el socket de Docker — acceso equivalente a root en el host. Desactivado por defecto; mantenlo así salvo que necesites `/system/power/*`.
+
+## Accesibilidad
+
+La UI apunta a WCAG 2.1 AA (ver [`docs/A11Y.md` upstream](https://github.com/Axel-DaMage/joidy/blob/HEAD/docs/A11Y.md)).
+
+## Divulgación
+
+Reporta vulnerabilidades vía [`SECURITY.md`](https://github.com/Axel-DaMage/joidy/blob/HEAD/SECURITY.md) en [el repositorio](https://github.com/Axel-DaMage/joidy).

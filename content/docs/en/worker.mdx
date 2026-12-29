@@ -1,0 +1,445 @@
+---
+title: "Worker"
+description: "The Worker is an asynchronous Python service that runs three supervised tasks in the background:"
+---
+## Metadata
+
+```yaml
+framework: Python asyncio
+port: 8001 (internal compose network only; no port published to the host, #1277)
+language: Python 3.12
+tasks: vault_watcher, daily_writer, calendar_sync
+deps: watchfiles, httpx, pydantic-settings, prometheus-client
+```
+
+---
+
+## 1. Overview
+
+The Worker is an asynchronous Python service that runs three supervised
+background tasks:
+
+1. **`vault_watcher`** — watches `/vault` with `watchfiles` and syncs the
+   user's `.md` notes with the API (import/update/delete/rename).
+2. **`daily_writer`** — triggers on the API the writing of the generated
+   files (daily note, objectives, skills) at startup and on each ritual day
+   cutoff.
+3. **`calendar_sync`** — triggers the Google Calendar sync on the API every
+   `CALENDAR_SYNC_INTERVAL` seconds (#1134).
+
+The worker **does not touch the database or write to the vault**: all
+persistence goes through the API over HTTP (`API_URL`), and the vault is
+mounted read-only (`:ro`, #1300).
+A minimal HTTP server on port 8001 exposes `/metrics` and `/health` only
+inside the internal compose network.
+
+---
+
+## 2. Structure
+
+```
+worker/
+├── main.py                  # Entry point: supervisor, signals, asyncio.gather
+├── config.py                # pydantic-settings (env + mounted /app/.env)
+├── auth.py                  # Shared service credential, single-flight (#1302)
+├── metrics_server.py        # HTTP server :8001 — /metrics + /health
+├── task_status.py           # Thread-safe task-liveness registry (#644)
+├── logging_config.py        # JSON logs, correlation IDs, RotatingFileHandler
+├── watchers/
+│   └── vault_watcher.py     # awatch + debounce + batching + PersistentEventLog
+├── tasks/
+│   ├── joidy_daily_writer.py  # Generated-files trigger
+│   └── calendar_sync.py       # Google Calendar sync trigger (#1134)
+└── tests/                   # pytest suite
+```
+
+---
+
+## 3. Entry point and supervision model
+
+### 3.1 main.py
+
+`main()` runs `setup_logging()`, starts the metrics server and launches the
+three tasks wrapped in `_supervise()` under an `asyncio.gather` **without**
+`return_exceptions` — crashes are captured by the supervisor and exposed via
+`/health` instead of being silently swallowed (#644):
+
+```python
+tasks = [
+    asyncio.create_task(_supervise("vault_watcher", watch_vault)),
+    asyncio.create_task(_supervise("daily_writer", schedule_daily_writes)),
+    asyncio.create_task(_supervise("calendar_sync", calendar_sync_loop)),
+]
+await asyncio.gather(*tasks)
+```
+
+### 3.2 Supervisor `_supervise()` (#815)
+
+Each task runs with restart-on-crash:
+
+- A crash is logged at WARNING with **only the exception type** —
+  `str(exc)`/tracebacks may embed vault URLs and paths (#1299) — and the
+  task restarts with exponential backoff: `INITIAL_BACKOFF=1.0s` doubling
+  up to `MAX_BACKOFF=60s`, up to `MAX_RESTARTS=5` consecutive restarts.
+- After 5 consecutive crashes the task is marked `crashed` and remains dead
+  but visible: `/health` responds 503 `degraded`. An infinite restart would
+  hide a permanently broken task.
+- During the backoff window the task is NOT marked crashed — the Docker
+  healthcheck (10s interval) must not catch a transient 503 while it is
+  recovering.
+- Clean exit → no restart. `CancelledError` → `mark_stopped()` and
+  propagates (graceful shutdown).
+- `_heartbeat()` refreshes `record_activity()` every `HEARTBEAT_INTERVAL=30s`.
+
+### 3.3 Two-phase graceful shutdown (#371)
+
+SIGTERM/SIGINT (or an internal `request_shutdown()`) executes `shutdown()`:
+
+1. **Phase 1** — `shutdown_event.set()`: the watcher stops accepting new
+   events from `awatch` to drain its queue. The other tasks (`daily_writer`,
+   `calendar_sync`) are cancelled directly — they have no queue to drain.
+2. **Phase 2** — the watcher consumer finishes the in-flight writes
+   (`asyncio.shield` protects the API calls); if it does not finish within
+   `SHUTDOWN_TIMEOUT=15s` it is force-cancelled. Finally, `main()` waits for
+   any remaining task up to `SHUTDOWN_TIMEOUT` before cancelling.
+
+---
+
+## 4. Vault Watcher
+
+### 4.1 Purpose
+
+Detects changes to `.md` files in the Obsidian vault and
+imports/updates/deletes/renames them in the API. It is the only
+vault → DB entry path.
+
+### 4.2 Event engine: watchfiles
+
+`watchfiles.awatch(str(vault_path))` produces `(Change, path)` batches
+(`added`/`modified`/`deleted`). The `awatch` loop retries up to 5 times on
+watcher-internal errors, with 1s→2s→…→60s backoff (reset on each successful
+batch).
+
+### 4.3 Startup order (`watch_vault()`)
+
+1. `PersistentEventLog(settings.event_log_path)` — local SQLite (§4.8).
+2. `_bind_event_log()` — seeds `_fingerprints` with the persisted hashes.
+3. `get_auth_token()` — under `APP_ENV=production` without
+   `INTERNAL_API_TOKEN` it aborts the vault sync.
+4. `_replay_pending_events()` → `_process_batch()` — replays events left
+   pending after a crash, with the same validation as live
+   events (#1294) and BEFORE the scan: a delete+add pair spanning a restart
+   is reconciled as a rename (#1302).
+5. `initial_scan()` — imports all the vault's `.md` files (§4.6).
+6. Consumer `_consume_vault_events()` + `awatch` loop with
+   `asyncio.Queue(maxsize=1000)`.
+
+### 4.4 Batching and debounce
+
+`_consume_vault_events()` takes the first event from the queue, drains
+additional events within a `QUEUE_FLUSH_INTERVAL=0.5s` window, waits
+`DEBOUNCE_SECONDS=2.0` (avoids reading files while Obsidian is still
+writing) and processes the batch deduplicated by path (last write wins).
+
+`_process_batch()`:
+
+- **Rename detection (#364)** — a `deleted` whose fingerprint (sha256 +
+  `st_size`) matches an `added` in the same batch is treated as a move:
+  `rename_note_path()` does `PUT /notes/{id}` with the new `source_path` and
+  the note keeps id/XP/history. The `st_size` gate discards candidates with a
+  cheap `stat()` before reading content (#1537).
+- **Bounded concurrency** — `asyncio.Semaphore(BATCH_CONCURRENCY=4)`: a
+  `git pull` or mass sync cannot fire hundreds of parallel requests and
+  exhaust the httpx pool (#1536).
+- **Per-file locks** — `_file_locks` serializes concurrent imports of the
+  same file (#364).
+- **Shield** — each API call runs inside `asyncio.shield` so that shutdown
+  does not interrupt a write halfway.
+- **`Change.deleted` on a file that reappeared** → reclassified as
+  `modified` and re-synced instead of deleted (#1302).
+- **Result** — OK event → `event_log.remove(path)`; failure after retries →
+  the event stays pending for the next startup (#1534). Removals are
+  committed once per batch (`event_log.commit()`).
+
+### 4.5 API endpoints consumed
+
+| Operation | Endpoint |
+|-----------|----------|
+| Lookup by path | `GET /notes/?source_path=` |
+| Create note | `POST /notes/` |
+| Update note | `PUT /notes/{id}` |
+| Delete by path (etag) | `DELETE /notes/by-path?source_path=…&expected_updated_at=…` |
+| Paths known to the API | `GET /notes/source-paths` |
+| Rebuild derived data after the scan | `POST /notes/rebuild-derived` |
+
+Note payload: `title` (frontmatter `title:` or normalized
+stem), full `content`, `tags` (frontmatter `tags:` + inline `#tags`),
+`source: "obsidian"`, `source_path`. Mutation headers:
+`Authorization: Bearer`, `X-Request-ID`, `X-From-Vault: 1` (+ `X-Bulk-Import: 1`
+on the initial scan).
+
+### 4.6 `initial_scan`
+
+On startup, `vault_path.rglob("*.md")` filtered by `_is_valid_vault_path`.
+Unchanged-file short-circuit (#1535): the sync is skipped only when ALL of
+the following hold — a persisted fingerprint exists, `GET
+/notes/source-paths` confirms that the API still has the note (the store
+survives `dev-reset` and restores; a fingerprint alone proves nothing), the
+path has no pending event, and the hash of the current content matches. If
+the lookup fails → everything is re-synced: it never skips over unverified
+state. At the end, `POST /notes/rebuild-derived`.
+
+### 4.7 Path validation and security (#1293, #1294, #1298, #1301)
+
+`_is_valid_vault_path()` applies to live events AND to event log rows —
+the SQLite lives in a host-mounted volume with no integrity check, and a
+row injected as `/app/.env` would be read and exfiltrated into a note at the
+next startup:
+
+- Mandatory `.md` suffix.
+- Containment under `vault_root` after `resolve()` (anti symlink-escape).
+- For events that read the file: not a symlink, regular file (`deleted`
+  events skip the existence checks — the file no longer exists by
+  definition).
+
+`_read_vault_file()` adds a `stat().st_size > max_note_file_size` gate
+(default 5 MiB): larger files are rejected with a single warning per path
+(the container has a 512M limit, #1298). Reads go through
+`asyncio.to_thread` to avoid blocking the loop (#1537).
+
+Safe logging: `_log_name()` returns `repr(Path.name)` — only the basename,
+escaped against newlines/ANSI that could forge log lines — and sensitive
+errors record only `type(exc).__name__` (#1299, #1301).
+
+`_is_generated_file()`: frontmatter `joidy_generated: true` → skip
+(machine-owned files are not imported as notes, do not grant XP and do not
+trigger embeddings, #1821). `joidy_managed` remains user-editable.
+
+### 4.8 `PersistentEventLog` — crash recovery (#371, #1302)
+
+SQLite at `EVENT_LOG_PATH` (default `/data/db/vault_events.db`, volume
+`./data/db`):
+
+- **`pending_events(path, change_type)`** — each event is recorded before
+  being processed and deleted on success. A crash (kill -9, OOM) leaves the
+  pending work intact → replay at next startup.
+- **`fingerprints(path, fingerprint, size)`** — sha256 + size of the last
+  synced content: backs rename detection across restarts and the
+  `initial_scan` short-circuit.
+- WAL + `synchronous=NORMAL` for the per-batch commit; `add()` and
+  `set_fingerprint()` go through `_write_durable()`, which raises to
+  `synchronous=FULL` only for that write (#1536): losing an unprocessed
+  `deleted` would leave the note orphaned forever — `initial_scan` could
+  never rediscover it.
+- If the filesystem rejects WAL, it falls back to the default journal
+  (FULL). If the DB fails to open, recovery is disabled with a warning and
+  the watcher keeps running in memory-only mode.
+
+---
+
+## 5. Daily Writer
+
+### 5.1 Actual purpose
+
+**It does not write markdown or compose summaries.** It only triggers API
+endpoints — `api/services/joidy_vault_writer.py` does the vault-writing
+work:
+
+```python
+await asyncio.gather(
+    client.post(f"{settings.api_url}/vault/write-daily", headers=headers),
+    client.post(f"{settings.api_url}/vault/write-objectives", headers=headers),
+    client.post(f"{settings.api_url}/vault/write-skills", headers=headers),
+    return_exceptions=True,
+)
+```
+
+### 5.2 Scheduling (#1814)
+
+`schedule_daily_writes()`:
+
+1. Runs `write_generated_files()` **immediately at startup** — fallback
+   for the event-driven writes missed while the stack was down.
+2. Sleeps until the next **ritual day cutoff in the user's local time**:
+   `RITUAL_DAY_CUTOFF_HOUR` (default 4, clamped 0–23) evaluated in
+   `USER_TIMEZONE` (default UTC via `ZoneInfo`; invalid zone → UTC).
+3. Repeats indefinitely.
+
+It is not a fixed-time cron: it follows the user's ritual configuration,
+the same one the API uses for the logical day boundaries.
+
+---
+
+## 6. Calendar Sync (#1134)
+
+`calendar_sync_loop()` in `tasks/calendar_sync.py`: every
+`CALENDAR_SYNC_INTERVAL` seconds (default 900 = 15 min; the first run
+happens after a full interval) it POSTs
+`/integrations/google/calendar/sync` (60s timeout) to keep the local event
+cache fresh even when the frontend is closed. The real Google calls
+(OAuth tokens, sync tokens, upserts) live in the API — the worker only
+triggers.
+
+- 401 → re-fetch the credential and a single retry; a second 401 →
+  "Google is not connected" → skip.
+- `_run_sync_with_retry`: up to `SYNC_MAX_ATTEMPTS=3` with exponential
+  backoff `2s, 4s`, only for transient errors (429, 5xx, `httpx.HTTPError`,
+  `OSError`) (#2048). Non-transient errors → log and wait for the next
+  interval.
+
+---
+
+## 7. Worker → API authentication (#1275, #1302)
+
+`worker/auth.py` exposes `get_auth_token(client, force=False)`, shared by
+the three tasks:
+
+- The credential is the static `INTERNAL_API_TOKEN` (never `AUTH_PASSWORD`),
+  auto-generated by `joidy up` / `make setup` when empty.
+- **Single-flight**: an `asyncio.Lock` + `_token_cache` +
+  `_refresh_generation` — N concurrent 401s produce exactly ONE fetch;
+  callers that were waiting on the lock reuse the in-flight refresh result
+  instead of provoking a stampede of refreshes.
+- `force=True` is used by the 401 retry paths: the caller records the
+  generation before taking the lock; if another task already refreshed
+  while it waited (`_refresh_generation != seen`), it reuses it.
+
+---
+
+## 8. HTTP server :8001 — `/metrics` + `/health` (#406, #644, #1277)
+
+`metrics_server.py` starts an `http.server.HTTPServer` in a daemon thread —
+the worker is not FastAPI and cannot reuse the API's metrics router:
+
+- `GET /metrics` → `prometheus_client.generate_latest()` (default registry).
+- `GET /health` → `\{"status", "service": "joidy-worker", "tasks": \{name:
+  \{state, last_activity, error}}}`; 200 if `overall_status() == "ok"`, 503 if
+  `degraded`. Everything else → 404.
+
+`task_status.py` is the thread-safe registry (lock; written by the
+supervisor in the asyncio loop and read by the HTTP thread). States:
+`running`, `stopped`, `crashed`. The `error` field only stores the exception
+type name — `/health` is unauthenticated and `str(exc)` may carry URLs and
+paths (#1299).
+
+`WORKER_BIND_ADDR` defaults to `127.0.0.1`; compose sets it to `0.0.0.0`
+because the port is not published to the host but must be reachable on the
+internal network (in-container healthcheck, Prometheus). Docker healthcheck:
+`curl -f http://localhost:8001/health`, 10s interval, 5 retries,
+`start_period` 15s.
+
+---
+
+## 9. Configuration
+
+### 9.1 Environment variables (`worker/config.py`)
+
+| Variable | Default | Use |
+|----------|---------|-----|
+| `API_URL` | `http://api:8000` | API base URL |
+| `AI_SERVICE_URL` | `http://ai-service:8002` | Defined; no task currently uses it |
+| `VAULT_PATH` | `/vault` | Mounted vault root (read-only) |
+| `APP_ENV` | `development` | `production` → JSON logs + mandatory `INTERNAL_API_TOKEN` |
+| `LOG_DIR` | `/data/logs` | Rotated `worker.log` (5 × 5 MB) |
+| `INTERNAL_API_TOKEN` | — | Worker → API service credential |
+| `EVENT_LOG_PATH` | `/data/db/vault_events.db` | Crash-recovery log SQLite |
+| `MAX_NOTE_FILE_SIZE` | `5242880` (5 MiB) | Per-file read cap |
+| `CALENDAR_SYNC_INTERVAL` | `900` | Seconds between calendar syncs |
+| `WORKER_BIND_ADDR` | `127.0.0.1` | Metrics HTTP server bind |
+| `WORKER_PORT` | `8001` | HTTP server port |
+| `USER_TIMEZONE` | `UTC` | Ritual cutoff timezone |
+| `RITUAL_DAY_CUTOFF_HOUR` | `4` | Local hour of the ritual day cutoff |
+
+`Settings` reads the env vars and the `.env` mounted at `/app/.env` —
+`USER_TIMEZONE`/`RITUAL_DAY_CUTOFF_HOUR` arrive through that file, not via
+the compose `environment:` section.
+
+The worker consumes no database variables: it speaks only HTTP
+with the API (#1542).
+
+### 9.2 Docker Compose (`docker-compose.yml`)
+
+```yaml
+worker:
+  image: ${DOCKER_REGISTRY:-d4mag3}/joidy-worker:${IMAGE_TAG:-latest}
+  volumes:
+    - ${JOIDY_DATA_DIR:-./data}/db:/data/db            # event log SQLite
+    - ${JOIDY_DATA_DIR:-./data}/logs:/data/logs        # worker.log
+    - ${JOIDY_ENV_FILE:-./.env}:/app/.env:ro
+    - ${OBSIDIAN_VAULT_PATH:-./data/vault}:/vault:ro   # read-only
+  environment:
+    - API_URL=http://api:8000
+    - VAULT_PATH=/vault
+    - APP_ENV=${APP_ENV:-production}
+    - WORKER_BIND_ADDR=${WORKER_BIND_ADDR:-0.0.0.0}
+    - PYTHONUNBUFFERED=1
+  depends_on:
+    postgres: {condition: service_healthy}
+  healthcheck: curl -f http://localhost:8001/health   # 10s, 5 retries, start 15s
+  deploy: {resources: {limits: {cpus: '0.5', memory: 512M}}}
+  restart: unless-stopped
+```
+
+- No `ports:` — 8001 only exists on the internal compose network (#1277).
+- `depends_on: postgres` is kept to avoid pushing events to an API whose DB
+  is not ready yet.
+- The vault is `:ro` — the worker only reads; all vault writes are done
+  by the API (`joidy_vault_writer`, #1300).
+
+---
+
+## 10. Logging and observability
+
+`logging_config.py`:
+
+- `APP_ENV=production` → `JSONFormatter` (timestamp, level, logger, message,
+  `service: "worker"`, module, function, line, exception, `request_id`,
+  `file_path`, `note_id`, `change_type`).
+- Dev → colored `DevFormatter` with `request_id` truncated to 8 chars.
+- `RotatingFileHandler` → `/data/logs/worker.log` (5 MB × 5 backups);
+  best-effort — a non-writable log dir never prevents startup.
+- Correlation IDs via `ContextVar` (`set_correlation_id`/`get_correlation_id`);
+  propagated to the API as `X-Request-ID` with prefixes `worker-…`,
+  `writer-…`, `cal-sync-…`.
+- `httpx` and `watchfiles` silenced to WARNING.
+
+---
+
+## 11. Common errors
+
+| Error | Cause | Fix |
+|-------|-------|----------|
+| `Vault path … does not exist` | Invalid `OBSIDIAN_VAULT_PATH` | Fix the path in `.env` and restart |
+| `Persistent event log unavailable` | `/data/db` not writable (root-owned volume) | `make fix-permissions`; recovery stays off but the watcher works |
+| `/health` → 503 `degraded` | A task exceeded `MAX_RESTARTS` | `make logs-worker` — the `error` field shows the exception type |
+| `Skipping oversized file` | `.md` > `MAX_NOTE_FILE_SIZE` | Shrink the file or raise the cap |
+| `INTERNAL_API_TOKEN is not configured` | Missing token (only aborts in production) | `joidy up` / `make setup` generate it |
+| `Google no está conectado` | No Google OAuth | Connect in Settings → Integrations |
+
+---
+
+## 12. Development
+
+```bash
+make logs-worker       # tail the worker logs
+make shell-worker      # shell inside the container
+make dev-reset         # full reset (volumes included — deletes the event log)
+
+# Tests (suite in worker/tests/):
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm worker pytest
+```
+
+Relevant tests: `test_vault_watcher.py`, `test_supervisor.py`,
+`test_calendar_sync.py`, `test_security.py`, `test_vault_sync_integration.py`.
+
+---
+
+## 13. Considerations
+
+- Only `.md` is processed; files with `joidy_generated: true` are ignored.
+- Deletes are indeed detected (`Change.deleted`), and a delete+add pair with
+  the same content is reconciled as a rename.
+- The worker is an API client: if the API fails, events stay in the
+  event log and are retried on the next startup — they are not lost.
+- Container resource limit: 512M / 0.5 CPU — the 5 MiB per-file cap
+  exists precisely to avoid OOMing it (#1298).
