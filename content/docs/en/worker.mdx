@@ -6,7 +6,7 @@ description: "The Worker is an asynchronous Python service that runs three super
 
 ```yaml
 framework: Python asyncio
-port: 8001 (solo red interna de compose; sin puerto publicado al host, #1277)
+port: 8001 (internal compose network only; no port published to the host, #1277)
 language: Python 3.12
 tasks: vault_watcher, daily_writer, calendar_sync
 deps: watchfiles, httpx, pydantic-settings, prometheus-client
@@ -39,18 +39,18 @@ inside the internal compose network.
 
 ```
 worker/
-├── main.py                  # Entry point: supervisor, señales, asyncio.gather
-├── config.py                # pydantic-settings (env + /app/.env montado)
-├── auth.py                  # Credencial de servicio compartida, single-flight (#1302)
+├── main.py                  # Entry point: supervisor, signals, asyncio.gather
+├── config.py                # pydantic-settings (env + mounted /app/.env)
+├── auth.py                  # Shared service credential, single-flight (#1302)
 ├── metrics_server.py        # HTTP server :8001 — /metrics + /health
-├── task_status.py           # Registry thread-safe de liveness de tareas (#644)
+├── task_status.py           # Thread-safe task-liveness registry (#644)
 ├── logging_config.py        # JSON logs, correlation IDs, RotatingFileHandler
 ├── watchers/
 │   └── vault_watcher.py     # awatch + debounce + batching + PersistentEventLog
 ├── tasks/
-│   ├── joidy_daily_writer.py  # Disparador de archivos generados
-│   └── calendar_sync.py       # Disparador de Google Calendar sync (#1134)
-└── tests/                   # Suite pytest
+│   ├── joidy_daily_writer.py  # Generated-files trigger
+│   └── calendar_sync.py       # Google Calendar sync trigger (#1134)
+└── tests/                   # pytest suite
 ```
 
 ---
@@ -421,11 +421,11 @@ worker:
 ## 12. Development
 
 ```bash
-make logs-worker       # tail de logs del worker
-make shell-worker      # shell dentro del contenedor
-make dev-reset         # reset completo (volumes incluidos — borra el event log)
+make logs-worker       # tail the worker logs
+make shell-worker      # shell inside the container
+make dev-reset         # full reset (volumes included — deletes the event log)
 
-# Tests (suite en worker/tests/):
+# Tests (suite in worker/tests/):
 docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm worker pytest
 ```
 

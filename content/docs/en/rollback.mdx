@@ -16,8 +16,8 @@ Run on **every installation** that will be updated, before applying the
 new tag:
 
 ```bash
-make db-backup          # o `joidy backup`
-# produce data/backups/joidy-YYYYMMDD-HHMMSS.dump  (pg_dump -Fc)
+make db-backup          # or `joidy backup`
+# produces data/backups/joidy-YYYYMMDD-HHMMSS.dump  (pg_dump -Fc)
 ```
 
 Record the artifact (name, size in bytes, timestamp) in the release
@@ -28,7 +28,7 @@ tracking issue. An unrecorded backup is a backup that does not exist.
 A backup that was never restored is not verified. Two levels:
 
 ```bash
-make backup-verify      # round-trip: dump → restore a joidy_test_restore → health check
+make backup-verify      # round-trip: dump → restore to joidy_test_restore → health check
 ```
 
 Additional manual verification on a disposable DB:
@@ -36,9 +36,9 @@ Additional manual verification on a disposable DB:
 ```bash
 docker exec joidy-postgres-1 psql -U joidy -c 'CREATE DATABASE joidy_test_restore2'
 docker exec -i joidy-postgres-1 pg_restore -U joidy -d joidy_test_restore2 < data/backups/<dump>.dump
-docker exec joidy-postgres-1 psql -U joidy -d joidy_test_restore2 -c '\dt'   # tablas presentes
+docker exec joidy-postgres-1 psql -U joidy -d joidy_test_restore2 -c '\dt'   # tables present
 docker exec joidy-postgres-1 psql -U joidy -d joidy_test_restore2 \
-  -c 'SELECT count(*) FROM notes'                                          # conteos plausibles
+  -c 'SELECT count(*) FROM notes'                                          # plausible counts
 docker exec joidy-postgres-1 psql -U joidy -c 'DROP DATABASE joidy_test_restore2'
 ```
 
@@ -47,15 +47,15 @@ docker exec joidy-postgres-1 psql -U joidy -c 'DROP DATABASE joidy_test_restore2
 If release `vX.Y.Z` fails on a real installation:
 
 ```bash
-# 1. Volver al tag anterior (artefactos del release anterior)
-git checkout v<tag-anterior>
-#    (o pull de la imagen Docker del tag anterior, si aplica)
+# 1. Go back to the previous tag (artifacts from the previous release)
+git checkout v<previous-tag>
+#    (or pull the Docker image of the previous tag, if applicable)
 
-# 2. Restaurar el dump tomado ANTES del release — NO alembic downgrade
-docker compose up -d postgres        # asegurar postgres arriba
+# 2. Restore the dump taken BEFORE the release — NO alembic downgrade
+docker compose up -d postgres        # ensure postgres is up
 make db-restore FILE=data/backups/<dump-pre-release>.dump FORCE=1
 
-# 3. Levantar el stack con el código del tag anterior y verificar
+# 3. Bring the stack up with the previous tag's code and verify
 docker compose up -d
 curl -fsS http://localhost:8000/health
 ```
@@ -80,7 +80,7 @@ Notes:
   booting the API. Lossless fix:
   ```bash
   docker exec joidy-postgres-1 psql -U joidy -d joidy \
-    -c "ALTER USER joidy WITH PASSWORD '<valor en .env>'"
+    -c "ALTER USER joidy WITH PASSWORD '<value in .env>'"
   ```
 - **Lockfile placeholders:** `scripts/release_bump.sh --check "$(cat VERSION)"`
   must report zero unexpanded `${...}` in

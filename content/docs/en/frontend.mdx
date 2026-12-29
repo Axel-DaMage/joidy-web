@@ -21,28 +21,28 @@ css: Custom CSS with variables
 frontend/
 ├── src/
 │   ├── app.html                    # Entry HTML
-│   ├── app.css                     # Estilos globales (variables, motion system)
-│   ├── hooks.server.ts             # Hooks del servidor SvelteKit
+│   ├── app.css                     # Global styles (variables, motion system)
+│   ├── hooks.server.ts             # SvelteKit server hooks
 │   ├── env.ts                      # Env helpers
-│   ├── routes/                     # File-based routing (ver sección 2)
-│   │   ├── +layout.svelte          # Shell principal (header, sidebar, status bar)
-│   │   ├── layout.css              # Estilos del shell
+│   ├── routes/                     # File-based routing (see section 2)
+│   │   ├── +layout.svelte          # Main shell (header, sidebar, status bar)
+│   │   ├── layout.css              # Shell styles
 │   │   ├── +page.svelte            # Home (/)
-│   │   ├── manifest.json/          # +server.ts → manifest PWA
-│   │   └── <ruta>/+page.svelte     # Una carpeta por ruta
+│   │   ├── manifest.json/          # +server.ts → PWA manifest
+│   │   └── <ruta>/+page.svelte     # One folder per route
 │   ├── locales/                    # i18n
-│   ├── service-worker/             # Service worker PWA
+│   ├── service-worker/             # PWA service worker
 │   └── lib/
-│       ├── api.ts                  # Cliente API (~2.7k líneas, ver sección 6)
+│       ├── api.ts                  # API client (~2.7k lines, see section 6)
 │       ├── i18n.ts                 # Setup i18n
 │       ├── push.ts                 # Push notifications
-│       ├── components/             # Componentes Svelte (ver sección 4)
-│       ├── stores/                 # Svelte stores (ver sección 5)
+│       ├── components/             # Svelte components (see section 4)
+│       ├── stores/                 # Svelte stores (see section 5)
 │       ├── actions/                # Svelte actions (focusTrap, liquidGlass, …)
-│       ├── services/               # Servicios de frontend (navItems, websocketClient, …)
-│       ├── icons/                  # Icon packs reactivos (Lucide/Phosphor)
-│       ├── strava/                 # Utilidades de datos Strava
-│       ├── utils/                  # Utilidades (logger, motion, date, …)
+│       ├── services/               # Frontend services (navItems, websocketClient, …)
+│       ├── icons/                  # Reactive icon packs (Lucide/Phosphor)
+│       ├── strava/                 # Strava data utilities
+│       ├── utils/                  # Utilities (logger, motion, date, …)
 │       └── workers/                # Web workers (timerTick)
 ├── package.json
 ├── vite.config.ts
@@ -141,21 +141,21 @@ Section rail + content; each section uses `SettingsSection` and a dedicated
 ```svelte
 <div class="app-shell">
   <header class="app-header">
-    <!-- Logo, XP/nivel, tabs de página (appHeaderTabs), botón ⚙️ → /settings -->
+    <!-- Logo, XP/level, page tabs (appHeaderTabs), ⚙️ button → /settings -->
   </header>
 
   <nav class="app-sidebar">
-    <!-- navItems desde $lib/services/navItems (today, home, notes, goals, …) -->
-    <!-- analytics va pinned al final tras un .nav-separator -->
+    <!-- navItems from $lib/services/navItems (today, home, notes, goals, …) -->
+    <!-- analytics goes pinned at the end after a .nav-separator -->
   </nav>
 
   <main>
-    <!-- {#key page.url.pathname} → el contenido re-monta al navegar -->
+    <!-- {#key page.url.pathname} → content re-mounts on navigation -->
     <slot />
   </main>
 
   <footer>
-    <!-- Status bar: StatusBarTimers, StatusBarGitHub, accesos a /timers,
+    <!-- Status bar: StatusBarTimers, StatusBarGitHub, shortcuts to /timers,
          /calendar, /streaks -->
   </footer>
 </div>
@@ -605,10 +605,10 @@ interface PersonalStreak {
 ## 11. Data Flow
 
 ```
-Usuario ──► Componente Svelte ──► Store ──► api.ts ──► Backend (FastAPI)
-                │                   │
-                ▼                   ▼
-            UI reactiva ($store)   caché/localStorage/offlineSync
+User ──► Svelte Component ──► Store ──► api.ts ──► Backend (FastAPI)
+                │               │
+                ▼               ▼
+         Reactive UI ($store)   cache/localStorage/offlineSync
 ```
 
 1. The user interacts with a component.

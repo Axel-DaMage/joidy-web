@@ -80,13 +80,13 @@ transition grows geometrically.
 
 ```python
 MAX_LEVEL = 100
-DEFAULT_CURVE_BASE_XP = 2.5      # XP de la transición nivel 1 → 2
-DEFAULT_CURVE_GROWTH = 2 ** 0.1  # ≈ 1.0718 — ratio entre niveles consecutivos
+DEFAULT_CURVE_BASE_XP = 2.5      # XP for the level 1 → 2 transition
+DEFAULT_CURVE_GROWTH = 2 ** 0.1  # ≈ 1.0718 — ratio between consecutive levels
 
-def xp_for_level(level):            # coste de level → level+1
+def xp_for_level(level):            # cost of level → level+1
     return base * growth ** (level - 1)
 
-def cumulative_xp_for_level(level): # XP total para *alcanzar* level (nivel 1 = 0)
+def cumulative_xp_for_level(level): # total XP to *reach* level (level 1 = 0)
     return base * (growth ** (level - 1) - 1) / (growth - 1)
 ```
 
@@ -110,7 +110,7 @@ The first occurrence of the day always pays full price.
 
 ```python
 DEFAULT_DECAY_FACTOR = 0.65       # xp_decay_factor
-DEFAULT_DECAY_FREE_AFTER = 12     # xp_decay_free_after — más allá paga 0
+DEFAULT_DECAY_FREE_AFTER = 12     # xp_decay_free_after — beyond that it pays 0
 ```
 
 Example with `note_created` (10 base XP):
@@ -198,7 +198,7 @@ does not maintain the streak. The list can be overridden with the
 ### 3.3 Grace Period and Streak Freezes
 
 ```python
-GRACE_PERIOD_DAYS = 1  # Un día perdido perdonado por semana
+GRACE_PERIOD_DAYS = 1  # One missed day forgiven per week
 ```
 
 When the first meaningful event arrives after a gap of `gap_days`:
@@ -260,7 +260,7 @@ consistent.
 
 ```python
 def _compute_plant_stage(total_xp, db) -> tuple[int, str]:
-    stages = get_plant_stages(db)  # [(threshold_xp, name), ...] ordenados
+    stages = get_plant_stages(db)  # [(threshold_xp, name), ...] sorted
     stage_idx = 0
     for i, (threshold, _name) in enumerate(stages):
         if total_xp >= threshold:
@@ -353,7 +353,7 @@ POST /personal-streaks/{id}/checkin
 
 ```json
 {
-  "note": "Notas del día (opcional)",
+  "note": "Notes for the day (optional)",
   "mood": 4,
   "check_date": "2024-01-15"
 }
@@ -380,10 +380,10 @@ CREATE TABLE xp_events (
     event_type VARCHAR(100) NOT NULL,
     xp INTEGER NOT NULL,
     metadata_json VARCHAR(500) DEFAULT '{}',
-    dedup_key VARCHAR(200),                -- NULL = sin guarda de idempotencia
+    dedup_key VARCHAR(200),                -- NULL = no idempotency guard
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
--- Índice único parcial: UNIQUE (event_type, dedup_key) WHERE dedup_key IS NOT NULL
+-- Partial unique index: UNIQUE (event_type, dedup_key) WHERE dedup_key IS NOT NULL
 ```
 
 **streak_records:**
@@ -404,8 +404,8 @@ CREATE TABLE user_stats (
     current_streak INTEGER DEFAULT 0,
     longest_streak INTEGER DEFAULT 0,
     plant_stage INTEGER DEFAULT 0,
-    level INTEGER DEFAULT 1,                 -- nivel denormalizado (#1828)
-    streak_freezes INTEGER DEFAULT 0,        -- stock global
+    level INTEGER DEFAULT 1,                 -- denormalized level (#1828)
+    streak_freezes INTEGER DEFAULT 0,        -- global stock
     streak_freezes_earned INTEGER DEFAULT 0,
     streak_freezes_used INTEGER DEFAULT 0,
     last_activity_date DATE,
@@ -422,9 +422,9 @@ CREATE TABLE user_stats (
 **In `api/config.py`:**
 
 ```python
-xp_table_json: str = ""   # Override en bloque de la tabla de XP (JSON dict)
-user_timezone            # Zona horaria del día lógico
-ritual_day_cutoff_hour   # Hora de rollover del día lógico (default 4)
+xp_table_json: str = ""   # Bulk override of the XP table (JSON dict)
+user_timezone            # Logical-day timezone
+ritual_day_cutoff_hour   # Logical-day rollover hour (default 4)
 ```
 
 **`system_config` keys (read by `gamification_engine.py`, 30 s cache):**
@@ -459,9 +459,9 @@ GRACE_PERIOD_DAYS = 1
 ```typescript
 // lib/stores/gamification.ts
 totalXP: Writable<number>
-globalLevel: Writable<number>          // nivel del server (o estimado fallback)
-xpToNextLevel: Writable<number | null> // null solo en el cap real
-levelProgress: Writable<number>        // 0–100 dentro del nivel
+globalLevel: Writable<number>          // server level (or estimated fallback)
+xpToNextLevel: Writable<number | null> // null only at the real cap
+levelProgress: Writable<number>        // 0–100 within the level
 plantStage: Writable<number>
 nextStageXP: Writable<number | null>
 streakFreezes: Writable<number>
@@ -486,24 +486,24 @@ without it, the store estimates locally (600 XP/level, clamped to
 ### 10.1 Event Flow
 
 ```
-Mutation (nota, goal, ritual, ...)
+Mutation (note, goal, ritual, ...)
     │
     ▼
 process_event(event_type, metadata, dedup_key?)
     │
-    ├──► daily_activity?        ──► no-op pasivo (§2.4)
-    ├──► dedup_key ya existe?   ──► no-op idempotente
-    ├──► level >= MAX_LEVEL?    ──► cap alcanzado, no XP
-    ├──► piso de sustancia?     ──► 0 XP, sin ledger
-    ├──► weighted_xp()          ──► decay intra-día por tipo
+    ├──► daily_activity?        ──► passive no-op (§2.4)
+    ├──► dedup_key exists?      ──► idempotent no-op
+    ├──► level >= MAX_LEVEL?    ──► cap reached, no XP
+    ├──► substance floor?       ──► 0 XP, no ledger
+    ├──► weighted_xp()          ──► intra-day decay per type
     │
-    ├──► Guardar XPEvent (dedup_key)
+    ├──► Save XPEvent (dedup_key)
     ├──► total_xp += xp
     │
-    ├──► ¿evento significativo y día nuevo?
+    ├──► meaningful event on a new day?
     │       ├──► _advance_streak_for_gap() (grace + freezes)
-    │       ├──► +daily_activity bonus (1×/día)
-    │       └──► milestone? → +XP escalado + freeze(s)
+    │       ├──► +daily_activity bonus (1×/day)
+    │       └──► milestone? → +scaled XP + freeze(s)
     │
     ├──► _compute_plant_stage() / level_snapshot()
     ├──► invalidate_cache_groups("gamification")
@@ -513,11 +513,11 @@ process_event(event_type, metadata, dedup_key?)
 ### 10.2 Streak Calculation (gap between logical days)
 
 ```
-Primer evento significativo del día
+First meaningful event of the day
     │
-    ├──► last_activity_date == hoy?   ──► sin cambio
-    ├──► gap = 1 día                  ──► streak + 1
-    ├──► missed ≤ grace (1)           ──► streak preservada
-    ├──► freezes ≥ días no cubiertos  ──► consume freezes, preservada
-    └──► sin stock                    ──► streak = 1
+    ├──► last_activity_date == today? ──► no change
+    ├──► gap = 1 day                  ──► streak + 1
+    ├──► missed ≤ grace (1)           ──► streak preserved
+    ├──► freezes ≥ uncovered days     ──► consume freezes, preserved
+    └──► no stock                     ──► streak = 1
 ```

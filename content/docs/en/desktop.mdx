@@ -11,9 +11,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 ## Metadata
 
 ```yaml
-for: Usuarios de escritorio (Linux/Windows) y mantenedores
+for: Desktop users (Linux/Windows) and maintainers
 issue: '#1943'
-stack: Tauri 2 (Rust) + WebView nativo del SO
+stack: Tauri 2 (Rust) + native OS WebView
 ```
 
 Joidy's native desktop application. In a standard installation it bundles
@@ -88,7 +88,7 @@ Download the artifact for your platform from
 ### Linux
 
 ```bash
-# AppImage — sin instalación
+# AppImage — no installation needed
 chmod +x Joidy_*.AppImage && ./Joidy_*.AppImage
 
 # Debian/Ubuntu
@@ -163,16 +163,16 @@ one.
 ## Development
 
 ```bash
-# Prerequisitos Linux (Debian/Ubuntu)
+# Linux prerequisites (Debian/Ubuntu)
 sudo apt-get install -y libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev \
   libsoup-3.0-dev libappindicator3-dev librsvg2-dev patchelf
 
 cd desktop
 npm ci
-npm run build:runtime # Python 3.12 y Node.js >=22.19; empaqueta servicios locales
-npx tauri dev          # usa el servidor web de desarrollo existente
-JOIDY_DESKTOP_LOCAL=1 npx tauri dev # inicia el runtime local para desarrollo
-npx tauri build        # produce bundles en src-tauri/target/release/bundle/
+npm run build:runtime # Python 3.12 and Node.js >=22.19; bundles local services
+npx tauri dev          # uses the existing dev web server
+JOIDY_DESKTOP_LOCAL=1 npx tauri dev # starts the local runtime for development
+npx tauri build        # produces bundles in src-tauri/target/release/bundle/
 ```
 
 The local runtime requires the generated build before `tauri build`. The

@@ -6,8 +6,8 @@ description: "In a git checkout, the .env file resides at the repository root:"
 
 ```yaml
 config_files:
-  - .env (root; en instalaciones de sistema: ~/.config/joidy/.env)
-  - .env.example (fuente canónica de variables)
+  - .env (root; on system installs: ~/.config/joidy/.env)
+  - .env.example (canonical source of variables)
   - api/config.py
   - ai-service/config.py
   - worker/config.py
@@ -24,8 +24,8 @@ In a git checkout, the `.env` file resides at the repository root:
 
 ```
 joidy/
-├── .env              # ← Archivo local (ignorado por git)
-├── .env.example      # ← Plantilla canónica
+├── .env              # ← Local file (ignored by git)
+├── .env.example      # ← Canonical template
 ├── api/
 ├── ai-service/
 ├── worker/
@@ -38,10 +38,10 @@ On system installs (AUR / Homebrew), `joidy` stores the `.env` at `~/.config/joi
 ### 1.2 Generation
 
 ```bash
-# Linux/macOS (checkout git)
+# Linux/macOS (git checkout)
 make setup
 
-# Instalaciones con la CLI
+# CLI installs
 joidy up
 
 # Windows
@@ -55,13 +55,13 @@ This copies `.env.example` to `.env` and automatically generates the required in
 To start Joidy locally you only need to set the essential variables in `.env` (the rest have safe defaults):
 
 ```env
-OBSIDIAN_VAULT_PATH=~/Documentos/notas/mi-vault
+OBSIDIAN_VAULT_PATH=~/Documents/notes/my-vault
 POSTGRES_USER=joidy
-POSTGRES_PASSWORD=        # generar con: openssl rand -hex 24
+POSTGRES_PASSWORD=        # generate with: openssl rand -hex 24
 POSTGRES_DB=joidy
-SECRET_KEY=               # generar con: openssl rand -hex 32
+SECRET_KEY=               # generate with: openssl rand -hex 32
 APP_ENV=development
-GEMINI_API_KEY=           # opcional; sin proveedor de IA la app funciona igual
+GEMINI_API_KEY=           # optional; the app works without an AI provider
 ```
 
 See **Section 2** for the full reference of every variable present in `.env.example`.
@@ -403,13 +403,13 @@ Accessible via the gear icon in the header:
 ### 4.2 API Endpoints
 
 ```bash
-# Obtener configuración
+# Get configuration
 GET /config/
 
-# Actualizar configuración
+# Update configuration
 POST /config/
 
-# Lista de claves disponibles
+# List of available keys
 GET /config/keys
 ```
 

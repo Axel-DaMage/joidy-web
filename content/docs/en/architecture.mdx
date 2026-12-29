@@ -11,10 +11,10 @@ description: "Joidy is a self-hosted personal knowledge management (PKM) system 
 
 ```yaml
 project: Joidy
-type: Sistema de Gestión del Conocimiento con Gamificación
+type: Knowledge Management System with Gamification
 version: 2.4.4
 framework: Monorepo Docker
-services: 4 (+ postgres, backup opcional)
+services: 4 (+ postgres, optional backup)
 database: PostgreSQL 16 + pgvector
 primary_language: Python (API, Worker, AI) + TypeScript (Frontend)
 ```
@@ -38,10 +38,10 @@ Joidy is a self-hosted personal knowledge management (PKM) system that integrate
 │                               JOIDY SYSTEM                                   │
 ├──────────────────────────────────────────────────────────────────────────────┤
 │                                                                              │
-│  Host (BIND_ADDR=127.0.0.1)                      Red interna Docker          │
+│  Host (BIND_ADDR=127.0.0.1)                   Internal Docker network        │
 │  ┌──────────────┐  HTTP / WS  ┌──────────────┐  X-Internal-Secret  ┌──────────────┐
 │  │   FRONTEND   │◀───────────▶│     API      │◀───────────────────▶│  AI SERVICE  │
-│  │  SvelteKit   │             │   FastAPI    │  (perfil `ai`)      │   FastAPI    │
+│  │  SvelteKit   │             │   FastAPI    │  (profile `ai`)     │   FastAPI    │
 │  │  :3000       │             │   :8000      │                     │   :8002      │
 │  └──────────────┘             └──┬────┬───▲──┘                     └──────┬───────┘
 │                                  │    │   │                               │
@@ -49,17 +49,17 @@ Joidy is a self-hosted personal knowledge management (PKM) system that integrate
 │                                  ▼    │   │ (HTTP -> api:8000)            ▼
 │  ┌───────────────────────────────┴────┼───┼───────────────────────────────┴──┐
 │  │                 DATABASE — PostgreSQL 16 + pgvector                       │
-│  │                     (contenedor `postgres`, :5432)                        │
+│  │                     (container `postgres`, :5432)                         │
 │  └───────────────────────────────┬────┼───┼──────────────────────────────────┘
 │                                  │    │   │
-│          (perfil `backup`)       ▼    │   │
+│          (profile `backup`)      ▼    │   │
 │                           ┌───────────┐   │   ┌──────────────┐
 │                           │  BACKUP   │   └───│    WORKER    │
 │                           │ pg_dump   │       │   asyncio    │
 │                           └───────────┘       │ :8001 (int.) │
 │                                       │       └──────┬───────┘
-│       /vault (rw, carpetas            │              │ /vault:ro
-│               gestionadas)            ▼              ▼ (solo lectura)
+│       /vault (rw, managed             │              │ /vault:ro
+│               folders)                ▼              ▼ (read-only)
 │                               ┌──────────────────────────────┐
 │                               │        OBSIDIAN VAULT        │
 │                               │            (Mount)           │
@@ -88,38 +88,38 @@ Joidy is a self-hosted personal knowledge management (PKM) system that integrate
 **Defined routes (`frontend/src/routes/`):**
 ```
 frontend/src/routes/
-├── +layout.svelte              # Shell global, sidebar, header, auth gate
-├── +page.svelte                # Dashboard principal
-├── layout.css                  # Estilos base del layout
-├── ai/+page.svelte             # Chat IA (dev-gated)
-├── analytics/+page.svelte      # Analíticas de actividad, XP y hábitos
-├── calendar/+page.svelte       # Calendario y tareas (sincronización Google Calendar)
-├── contactos/+page.svelte      # Contactos de Google (dev-gated)
-├── focus/+page.svelte          # Modo Focus v2 y sesiones de concentración
-├── gmail/+page.svelte          # Cliente Gmail integrado
+├── +layout.svelte              # Global shell, sidebar, header, auth gate
+├── +page.svelte                # Main dashboard
+├── layout.css                  # Base layout styles
+├── ai/+page.svelte             # AI chat (dev-gated)
+├── analytics/+page.svelte      # Activity, XP and habit analytics
+├── calendar/+page.svelte       # Calendar and tasks (Google Calendar sync)
+├── contactos/+page.svelte      # Google Contacts (dev-gated)
+├── focus/+page.svelte          # Focus Mode v2 and concentration sessions
+├── gmail/+page.svelte          # Integrated Gmail client
 ├── goals/
-│   ├── +page.svelte            # Listado de objetivos
-│   ├── [id]/+page.svelte       # Detalle y edición de objetivo
-│   ├── ejecucion/+page.svelte  # Cola de ejecución de objetivos
-│   └── review/+page.svelte     # Revisión periódica de objetivos
-├── graph/+page.svelte          # Grafo de conocimiento (co-ocurrencia de tags)
-├── manifest.json/+server.ts    # Manifiesto PWA dinámico
-├── notes/+page.svelte          # Listado y editor TipTap de notas
-├── offline/+page.svelte        # Vista de respaldo sin conexión
-├── settings/+page.svelte       # Configuración, integraciones y servicios
-├── skills/+page.svelte         # Árbol de habilidades
-├── spotify/+page.svelte        # Integración Spotify (dev-gated)
-├── strava/+page.svelte         # Integración Strava (dev-gated)
-├── streaks/+page.svelte        # Rachas personales y check-ins
-├── timers/+page.svelte         # Temporizadores / Pomodoro
-└── today/+page.svelte          # Ritual diario y vista de hoy
+│   ├── +page.svelte            # Goals list
+│   ├── [id]/+page.svelte       # Goal detail and editing
+│   ├── ejecucion/+page.svelte  # Goal execution queue
+│   └── review/+page.svelte     # Periodic goals review
+├── graph/+page.svelte          # Knowledge graph (tag co-occurrence)
+├── manifest.json/+server.ts    # Dynamic PWA manifest
+├── notes/+page.svelte          # Note list and TipTap editor
+├── offline/+page.svelte        # Offline fallback view
+├── settings/+page.svelte       # Settings, integrations and services
+├── skills/+page.svelte         # Skill tree
+├── spotify/+page.svelte        # Spotify integration (dev-gated)
+├── strava/+page.svelte         # Strava integration (dev-gated)
+├── streaks/+page.svelte        # Personal streaks and check-ins
+├── timers/+page.svelte         # Timers / Pomodoro
+└── today/+page.svelte          # Daily ritual and today view
 ```
 
 **Development volumes (`docker-compose.dev.yml`):**
 ```yaml
 volumes:
   - ./frontend:/app            # Hot reload (Vite dev)
-  - /app/node_modules          # Dependencias aisladas en contenedor
+  - /app/node_modules          # Dependencies isolated in the container
 ```
 
 ---
@@ -223,19 +223,19 @@ Additionally, `api/main.py` directly defines: `GET /`, `GET /health`, `GET /heal
 **Directory structure (`api/`):**
 ```
 api/
-├── main.py                      # App FastAPI, lifespan, middlewares, routers
+├── main.py                      # FastAPI app, lifespan, middlewares, routers
 ├── config.py                    # Pydantic Settings (.env / JOIDY_ENV_FILE)
-├── database.py                  # Motor SQLAlchemy + pgvector + Alembic
-├── encryption.py                # Cifrado en reposo de secretos/tokens
-├── logging_config.py            # Configuración de logs estructurados
-├── repositories.py              # Repositorios de acceso a datos
-├── middleware/                  # Middlewares HTTP
+├── database.py                  # SQLAlchemy engine + pgvector + Alembic
+├── encryption.py                # At-rest encryption of secrets/tokens
+├── logging_config.py            # Structured logging configuration
+├── repositories.py              # Data access repositories
+├── middleware/                  # HTTP middlewares
 │   ├── correlation_id.py
 │   ├── metrics.py
 │   ├── rate_limit.py
 │   ├── request_id.py
 │   └── security_headers.py
-├── routers/                     # 31 routers + 6 de integraciones
+├── routers/                     # 31 routers + 6 integrations
 │   ├── achievements.py, ai.py, analytics.py, auth.py, calendar_tasks.py,
 │   ├── config.py, export.py, focus.py, folders.py, gamification.py, goals.py,
 │   ├── inbox.py, metrics.py, mood.py, notes.py, obsidian.py,
@@ -249,43 +249,43 @@ api/
 │       ├── google.py
 │       ├── spotify.py
 │       └── strava.py
-├── services/                    # 50 módulos de lógica de negocio + email_providers/
+├── services/                    # 50 business logic modules + email_providers/
 │   ├── auth_service.py, gamification_engine.py, xp_curve.py, goal_service.py,
 │   ├── note_service.py, personal_streak_service.py, ritual_service.py,
 │   ├── focus_service.py, tag_graph.py, skill_tree.py, embedding_service.py,
 │   ├── embedding_retry.py, response_cache.py, joidy_vault_writer.py,
 │   ├── sync_service.py, sanitizer.py, http_client.py, ...
 │   └── email_providers/         # base.py, gmail.py
-├── models/                      # 24 módulos SQLAlchemy ORM (36 tablas)
+├── models/                      # 24 SQLAlchemy ORM modules (36 tables)
 ├── alembic/
 │   ├── env.py
-│   └── versions/                # Migraciones de esquema (make migrate)
-└── tests/                       # Suite pytest
+│   └── versions/                # Schema migrations (make migrate)
+└── tests/                       # pytest suite
 ```
 
 **Volumes (`docker-compose.yml` and `docker-compose.dev.yml`):**
 ```yaml
-# Producción (docker-compose.yml)
+# Production (docker-compose.yml)
 volumes:
   - ${JOIDY_DATA_DIR:-./data}/db:/data/db
   - ${JOIDY_DATA_DIR:-./data}/uploads:/data/uploads
-  - ${JOIDY_ENV_FILE:-./.env}:/app/.env          # Lectura/escritura (routers/config.py)
-  - ${OBSIDIAN_VAULT_PATH:-./data/vault}:/vault  # Lectura/escritura (carpetas gestionadas)
+  - ${JOIDY_ENV_FILE:-./.env}:/app/.env          # Read/write (routers/config.py)
+  - ${OBSIDIAN_VAULT_PATH:-./data/vault}:/vault  # Read/write (managed folders)
 
-# Desarrollo (docker-compose.dev.yml añade)
-  - ./api:/app                                   # Hot reload con uvicorn --reload
+# Development (added by docker-compose.dev.yml)
+  - ./api:/app                                   # Hot reload with uvicorn --reload
 ```
 
 **Default configuration (`api/config.py`):**
 ```python
 database_url: str = "postgresql+psycopg2://joidy:joidy@postgres:5432/joidy"
 ai_service_url: str = "http://ai-service:8002"
-ai_service_enabled: bool = True   # En docker-compose.yml (prod) por defecto false
+ai_service_enabled: bool = True   # In docker-compose.yml (prod) defaults to false
 worker_url: str = "http://worker:8001"
-secret_key: str = ""              # Obligatoria en producción (no placeholder)
+secret_key: str = ""              # Required in production (no placeholder)
 internal_secret: str = ""         # API -> ai-service (X-Internal-Secret)
 internal_api_token: str = ""      # Worker -> API (Bearer)
-app_env: str = "development"      # En docker-compose.yml (prod) por defecto production
+app_env: str = "development"      # In docker-compose.yml (prod) defaults to production
 cors_allowed_origins: str = ""
 trusted_proxies: str = ""
 power_management_enabled: bool = False
@@ -295,7 +295,7 @@ upload_dir: str = "data/uploads"
 upload_max_image_bytes: int = 10 * 1024 * 1024  # 10 MB
 upload_max_file_bytes: int = 50 * 1024 * 1024   # 50 MB
 log_dir: str = "data/logs"
-auth_password: str = ""           # Hash bcrypt; obligatoria en producción
+auth_password: str = ""           # bcrypt hash; required in production
 access_token_expire_minutes: int = 720  # 12h
 refresh_token_expire_days: int = 7
 obsidian_vault_path: str = "/vault"
@@ -331,45 +331,45 @@ ritual_day_cutoff_hour: int = 4
 
 **Endpoints:**
 ```
-GET  /health         # Health check (público en red interna)
-GET  /metrics        # Métricas Prometheus (público en red interna)
-GET  /providers      # Proveedores disponibles y estado de configuración
-GET  /usage          # Estadísticas mensuales de uso y costos
-POST /embed          # Generar embedding vectorial
-POST /classify       # Clasificar nota / sugerir tags
-POST /rag            # Búsqueda semántica (RAG)
-POST /daily-recap    # Resumen diario generado por IA
-POST /plan-suggest   # Sugerencias de planificación
-POST /cluster        # Agrupación semántica de notas
-POST /chat           # Chat conversacional con contexto
+GET  /health         # Health check (public on internal network)
+GET  /metrics        # Prometheus metrics (public on internal network)
+GET  /providers      # Available providers and configuration status
+GET  /usage          # Monthly usage and cost statistics
+POST /embed          # Generate vector embedding
+POST /classify       # Classify note / suggest tags
+POST /rag            # Semantic search (RAG)
+POST /daily-recap    # AI-generated daily recap
+POST /plan-suggest   # Planning suggestions
+POST /cluster        # Semantic note clustering
+POST /chat           # Conversational chat with context
 ```
 
 **Structure (`ai-service/`):**
 ```
 ai-service/
-├── main.py              # App FastAPI, middlewares y endpoints
-├── config.py            # Settings (claves de proveedores, límites, timeouts)
-├── database.py          # Acceso SQLAlchemy a PostgreSQL/pgvector
-├── clients/             # Factoría multiproveedor
-│   ├── factory.py       # Selección y pooling de clientes
-│   ├── fallback.py      # Cadena de respaldo
-│   ├── base.py          # Interfaz base y parseo
+├── main.py              # FastAPI app, middlewares and endpoints
+├── config.py            # Settings (provider keys, limits, timeouts)
+├── database.py          # SQLAlchemy access to PostgreSQL/pgvector
+├── clients/             # Multi-provider factory
+│   ├── factory.py       # Client selection and pooling
+│   ├── fallback.py      # Fallback chain
+│   ├── base.py          # Base interface and parsing
 │   ├── gemini.py        # Google Gemini
-│   ├── openai.py        # OpenAI / endpoints compatibles
+│   ├── openai.py        # OpenAI / compatible endpoints
 │   ├── anthropic.py     # Anthropic Claude
 │   ├── cohere.py        # Cohere
-│   ├── ollama.py        # Ollama (modelos locales)
+│   ├── ollama.py        # Ollama (local models)
 │   ├── openrouter.py    # OpenRouter
-│   ├── prompts.py       # Prompts del sistema
-│   ├── retry.py         # Política de reintentos
-│   └── httpx_utils.py   # Validación de URLs base y proxy
-├── circuit_breaker.py   # Circuit breaker para LLM y embeddings
-├── rate_limiter.py      # Rate limiting por proveedor/local
-├── response_cache.py    # Caché TTL de respuestas
-├── cost_tracker.py      # Registro de uso y costos
-├── plan_suggest.py      # Construcción y parseo de prompts de planificación
-├── logging_config.py    # Logs y correlation ID
-└── tests/               # Suite pytest
+│   ├── prompts.py       # System prompts
+│   ├── retry.py         # Retry policy
+│   └── httpx_utils.py   # Base URL and proxy validation
+├── circuit_breaker.py   # Circuit breaker for LLM and embeddings
+├── rate_limiter.py      # Per-provider/local rate limiting
+├── response_cache.py    # Response TTL cache
+├── cost_tracker.py      # Usage and cost tracking
+├── plan_suggest.py      # Planning prompt construction and parsing
+├── logging_config.py    # Logs and correlation ID
+└── tests/               # pytest suite
 ```
 
 ---
@@ -394,20 +394,20 @@ ai-service/
 **Structure (`worker/`):**
 ```
 worker/
-├── main.py                      # Entry point, supervisor y apagado en dos fases
-├── config.py                    # Settings (API_URL, VAULT_PATH, intervalos)
-├── auth.py                      # Cabeceras de autenticación (INTERNAL_API_TOKEN)
-├── logging_config.py            # Logs rotados en /data/logs/worker.log
-├── metrics_server.py            # Servidor HTTP :8001 (/health y /metrics)
-├── task_status.py               # Registro de liveness/heartbeat por tarea
+├── main.py                      # Entry point, supervisor and two-phase shutdown
+├── config.py                    # Settings (API_URL, VAULT_PATH, intervals)
+├── auth.py                      # Authentication headers (INTERNAL_API_TOKEN)
+├── logging_config.py            # Rotated logs in /data/logs/worker.log
+├── metrics_server.py            # HTTP server :8001 (/health and /metrics)
+├── task_status.py               # Per-task liveness/heartbeat registry
 ├── watchers/
 │   ├── __init__.py
-│   └── vault_watcher.py         # Watchdog, debounce 2s, PersistentEventLog
+│   └── vault_watcher.py         # Watchdog, 2s debounce, PersistentEventLog
 ├── tasks/
 │   ├── __init__.py
-│   ├── joidy_daily_writer.py    # Disparo diario de archivos generados
-│   └── calendar_sync.py         # Ciclo de sincronización Google Calendar
-└── tests/                       # Suite pytest
+│   ├── joidy_daily_writer.py    # Daily trigger of generated files
+│   └── calendar_sync.py         # Google Calendar sync cycle
+└── tests/                       # pytest suite
 ```
 
 **Vault Watcher behavior:**
@@ -444,11 +444,11 @@ Defined in `docker-compose.yml` under `profiles: ["backup"]` (`joidy up` enables
 ```
 ┌──────────────┐    ┌──────────────┐    ┌────────────────────────┐    ┌──────────────┐
 │   Frontend   │───▶│     API      │───▶│ gamification_engine +  │───▶│ PostgreSQL   │
-│  (acción)    │    │  (endpoint)  │    │ xp_curve (lvl 1–100)   │    │ (xp_events,  │
+│  (action)    │    │  (endpoint)  │    │ xp_curve (lvl 1–100)   │    │ (xp_events,  │
 │              │    │              │    │                        │    │  user_stats) │
 └──────────────┘    └──────────────┘    └───────────┬────────────┘    └──────────────┘
         ▲                                           │
-        └───────────── WebSocket / respuesta ───────┴──▶ Nivel, racha y etapa de planta
+        └───────────── WebSocket / response ────────┴──▶ Level, streak and plant stage
 ```
 
 The XP economy (`api/services/gamification_engine.py` + `api/services/xp_curve.py`) applies intra-day diminishing returns (`×0.65` per repetition of the same event in a day), a substance floor for minimum content, streak grace periods, and freezes.
@@ -554,43 +554,43 @@ The XP economy (`api/services/gamification_engine.py` + `api/services/xp_curve.p
 Reference verified against `.env.example` and `api/config.py`:
 
 ```bash
-# Base de datos (obligatoria en docker-compose.yml)
+# Database (required in docker-compose.yml)
 POSTGRES_USER=joidy
-POSTGRES_PASSWORD=              # Requerida (openssl rand -hex 24)
+POSTGRES_PASSWORD=              # Required (openssl rand -hex 24)
 POSTGRES_DB=joidy
 
-# Seguridad y secretos internos
-SECRET_KEY=                     # Firma JWT (openssl rand -hex 32; obligatoria en producción)
-AUTH_PASSWORD=                  # Hash bcrypt (generado por el asistente /config/setup; obligatoria en prod)
-INTERNAL_SECRET=                # API -> ai-service (X-Internal-Secret; requerida en docker-compose.yml)
+# Security and internal secrets
+SECRET_KEY=                     # JWT signing (openssl rand -hex 32; required in production)
+AUTH_PASSWORD=                  # bcrypt hash (generated by the /config/setup wizard; required in prod)
+INTERNAL_SECRET=                # API -> ai-service (X-Internal-Secret; required in docker-compose.yml)
 INTERNAL_API_TOKEN=             # Worker -> API (Bearer)
 APP_ENV=development             # development | production
 
-# IA (al menos un proveedor para habilitar funciones IA)
-AI_SERVICE_ENABLED=true         # false por defecto en docker-compose.yml (prod)
-GEMINI_API_KEY=                 # También: OPENAI_API_KEY, ANTHROPIC_API_KEY, COHERE_API_KEY,
+# AI (at least one provider to enable AI features)
+AI_SERVICE_ENABLED=true         # false by default in docker-compose.yml (prod)
+GEMINI_API_KEY=                 # Also: OPENAI_API_KEY, ANTHROPIC_API_KEY, COHERE_API_KEY,
                                 # OPENROUTER_API_KEY, OLLAMA_BASE_URL, OPENAI_BASE_URL
 LLM_MODEL=gemini:gemini-2.0-flash
 EMBEDDING_MODEL=gemini:models/text-embedding-004
 
 # Obsidian Vault
-OBSIDIAN_VAULT_PATH=            # Ruta en el host al vault (montada en /vault)
-OBSIDIAN_WEBHOOK_SECRET=        # Opcional para /webhook/obsidian
+OBSIDIAN_VAULT_PATH=            # Host path to the vault (mounted at /vault)
+OBSIDIAN_WEBHOOK_SECRET=        # Optional for /webhook/obsidian
 
-# Red y despliegue
-BIND_ADDR=127.0.0.1             # Usar 0.0.0.0 para acceso en LAN
+# Network and deployment
+BIND_ADDR=127.0.0.1             # Use 0.0.0.0 for LAN access
 FRONTEND_PORT=3000
 API_PORT=8000
-PUBLIC_API_URL=                 # Opcional detrás de reverse proxy / TLS
-CORS_ALLOWED_ORIGINS=           # Lista separada por comas en producción
-TRUSTED_PROXIES=                # IPs/CIDRs de proxies confiables para X-Forwarded-For
-POWER_MANAGEMENT_ENABLED=false  # Opt-in con overlay docker-compose.power.yml
+PUBLIC_API_URL=                 # Optional behind a reverse proxy / TLS
+CORS_ALLOWED_ORIGINS=           # Comma-separated list in production
+TRUSTED_PROXIES=                # Trusted proxy IPs/CIDRs for X-Forwarded-For
+POWER_MANAGEMENT_ENABLED=false  # Opt-in with docker-compose.power.yml overlay
 
-# Zona horaria y ritual
+# Timezone and ritual
 USER_TIMEZONE=UTC
 RITUAL_DAY_CUTOFF_HOUR=4
 
-# Integraciones opcionales
+# Optional integrations
 GITHUB_CLIENT_ID=               # + GITHUB_CLIENT_SECRET, GITHUB_WEBHOOK_SECRET, GITHUB_TOKEN
 GOOGLE_CLIENT_ID=               # + GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI, GOOGLE_GMAIL_PUBSUB_TOPIC
 STRAVA_CLIENT_ID=               # + STRAVA_CLIENT_SECRET, STRAVA_REDIRECT_URI, STRAVA_WEBHOOK_VERIFY_TOKEN

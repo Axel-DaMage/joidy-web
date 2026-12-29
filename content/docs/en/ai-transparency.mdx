@@ -6,8 +6,8 @@ description: "This document describes which data leaves your deployment, to whic
 
 ```yaml
 framework: FastAPI (ai-service) + FastAPI (api) + SvelteKit (frontend)
-scope: EU AI Act — obligaciones de transparencia para deployers de GPAI
-language: Español
+scope: EU AI Act — transparency obligations for GPAI deployers
+language: English
 related: PRIVACY.md, ai-service.md, configuration.md
 ```
 
@@ -53,12 +53,12 @@ Joidy's self-hosted operator — and to serve as the basis for the
 ## 2. Data-flow architecture
 
 ```
-┌────────────┐   HTTPS/JWT    ┌──────────┐   HTTP interno   ┌─────────────┐   HTTPS   ┌──────────┐
+┌────────────┐   HTTPS/JWT    ┌──────────┐   Internal HTTP  ┌─────────────┐   HTTPS   ┌──────────┐
 │  Frontend  │ ─────────────► │   api    │ ───────────────► │ ai-service │ ────────► │ Provider │
-│  (SvelteKit│                │ (FastAPI)│  X-Internal-     │  (FastAPI,  │           │ (nube o  │
-│   :3000)   │                │  :8000   │  Secret header   │  :8002, sin │           │  local)  │
-└────────────┘                └──────────┘                  │  puerto     │           └──────────┘
-       ▲                            ▲                       │  publicado) │
+│  (SvelteKit│                │ (FastAPI)│  X-Internal-     │  (FastAPI,  │           │ (cloud or│
+│   :3000)   │                │  :8000   │  Secret header   │  :8002, no  │           │  local)  │
+└────────────┘                └──────────┘                  │  published  │           └──────────┘
+       ▲                            ▲                       │  port)      │
        │                            │                       └──────┬──────┘
 ┌────────────┐   HTTP + token      │                              │ SQL
 │  Telegram  │ ────────────────────┤                              ▼
@@ -67,7 +67,7 @@ Joidy's self-hosted operator — and to serve as the basis for the
                                    │                       │ (pgvector)  │
                             ┌──────┴──────┐                └─────────────┘
                             │   worker    │  sync vault → POST /notes →
-                            │  (watcher)  │  dispara embeddings vía api
+                            │  (watcher)  │  triggers embeddings via api
                             └─────────────┘
 ```
 

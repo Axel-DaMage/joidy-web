@@ -10,7 +10,7 @@ version: 0.2.0
 port: 8002
 language: Python 3.12
 providers: Gemini, OpenAI, Anthropic, Cohere, Ollama, OpenRouter
-vector_store: pgvector (PostgreSQL compartido)
+vector_store: pgvector (shared PostgreSQL)
 ```
 
 ---
@@ -49,20 +49,20 @@ ai-service/
 │   ├── base.py           # BaseLLMClient / EmbeddingClient (ABC)
 │   ├── factory.py        # ClientFactory: parse provider:model + failover chains
 │   ├── fallback.py       # FallbackLLMClient / FallbackEmbeddingClient
-│   ├── retry.py          # call_with_retry: backoff exponencial + full jitter
+│   ├── retry.py          # call_with_retry: exponential backoff + full jitter
 │   ├── gemini.py         # google-genai SDK
-│   ├── openai.py         # openai SDK (+ OPENAI_BASE_URL para compatibles)
+│   ├── openai.py         # openai SDK (+ OPENAI_BASE_URL for compatible endpoints)
 │   ├── anthropic.py      # anthropic SDK
 │   ├── cohere.py         # cohere SDK (LLM + embeddings)
-│   ├── ollama.py         # aiohttp contra Ollama local (LLM + embeddings)
-│   ├── openrouter.py     # aiohttp contra OpenRouter (LLM)
-│   ├── httpx_utils.py    # transports httpx trust_env=False / proxy explícito
+│   ├── ollama.py         # aiohttp against local Ollama (LLM + embeddings)
+│   ├── openrouter.py     # aiohttp against OpenRouter (LLM)
+│   ├── httpx_utils.py    # httpx transports trust_env=False / explicit proxy
 │   └── prompts.py        # CLASSIFY_PROMPT, RAG_PROMPT, CHAT_SYSTEM_PROMPT, PLAN_SUGGEST_PROMPT
-├── plan_suggest.py       # prompt + parsing defensivo de /plan-suggest
+├── plan_suggest.py       # prompt + defensive parsing of /plan-suggest
 ├── circuit_breaker.py    # llm_circuit_breaker / emb_circuit_breaker
-├── rate_limiter.py       # RateLimiter por pacing compartido
-├── response_cache.py     # TTLCache en-proceso (SHA-256 keys)
-├── cost_tracker.py       # record_usage / get_monthly_stats (tabla api_usage)
+├── rate_limiter.py       # RateLimiter via shared pacing
+├── response_cache.py     # in-process TTLCache (SHA-256 keys)
+├── cost_tracker.py       # record_usage / get_monthly_stats (api_usage table)
 ├── database.py           # SQLAlchemy engine Postgres (psycopg2)
 ├── logging_config.py     # JSON/console logging + X-Request-ID correlation
 └── tests/
@@ -117,7 +117,7 @@ Generates a note's embedding and (by default) persists it to
 ```json
 {
   "note_id": 42,
-  "content": "Contenido de la nota...",
+  "content": "Note content...",
   "include_vector": false,
   "persist": true
 }
@@ -161,7 +161,7 @@ Suggests tags for a note (delegated to `BaseLLMClient.classify` +
 ```json
 {
   "note_id": 42,
-  "content": "Contenido de la nota...",
+  "content": "Note content...",
   "existing_tags": ["python", "data"]
 }
 ```
@@ -201,7 +201,7 @@ LLM (`RAG_PROMPT`, `temperature=0.2`, `max_tokens=512`).
 **Request:**
 ```json
 {
-  "question": "¿Qué escribí sobre optimización de modelos?",
+  "question": "What did I write about model optimization?",
   "top_k": 5
 }
 ```
@@ -215,7 +215,7 @@ LLM (`RAG_PROMPT`, `temperature=0.2`, `max_tokens=512`).
 ```json
 {
   "status": "success",
-  "answer": "Tus notas mencionan...",
+  "answer": "Your notes mention...",
   "provider": "gemini"
 }
 ```
@@ -233,14 +233,14 @@ returned as `sources`). Each message is wrapped in
 ```json
 {
   "messages": [
-    {"role": "user", "content": "¿Cómo voy con mis metas?"}
+    {"role": "user", "content": "How am I doing with my goals?"}
   ],
   "context": {
     "goals": [{"title": "...", "progress_pct": 40, "state": "ACTIVE"}],
     "streaks": [{"name": "...", "current_streak": 5}],
     "xp": 1200,
     "top_tags": ["python"],
-    "recent_notes": ["Nota 1"]
+    "recent_notes": ["Note 1"]
   },
   "stream": false
 }
@@ -257,9 +257,9 @@ returned as `sources`). Each message is wrapped in
 ```json
 {
   "status": "success",
-  "response": "Vas al 40% en...",
-  "suggestions": ["¿Cómo voy con mis metas activas?", "..."],
-  "sources": ["Nota 1"],
+  "response": "You're at 40% on...",
+  "suggestions": ["How am I doing with my active goals?", "..."],
+  "sources": ["Note 1"],
   "provider": "gemini"
 }
 ```
@@ -269,7 +269,7 @@ returned as `sources`). Each message is wrapped in
 
 ```
 event: meta   → {"status","provider","sources"}
-event: token  → {"text": "..."}   (un frame por chunk)
+event: token  → {"text": "..."}   (one frame per chunk)
 event: done   → {"suggestions": [...]}
 event: error  → {"status":"circuit_open"|"error","message","provider","error_class"?}
 ```
@@ -291,7 +291,7 @@ Generates a natural-language daily recap from structured activity data
   "streak_maintained": true,
   "goals_completed": 0,
   "focus_time_minutes": 25,
-  "note_titles": ["Ideas de proyecto"]
+  "note_titles": ["Project ideas"]
 }
 ```
 
@@ -306,8 +306,8 @@ Generates a natural-language daily recap from structured activity data
 ```json
 {
   "status": "success",
-  "recap": "Hoy avanzaste en...",
-  "suggestions": ["Mañana podrías..."],
+  "recap": "Today you made progress on...",
+  "suggestions": ["Tomorrow you could..."],
   "provider": "gemini"
 }
 ```
@@ -325,7 +325,7 @@ returns `available: false` with `reason`.
 **Request:**
 ```json
 {
-  "tasks": [{"id": 7, "title": "Preparar demo", "priority": "HIGH", "duration_minutes": 45}],
+  "tasks": [{"id": 7, "title": "Prepare demo", "priority": "HIGH", "duration_minutes": 45}],
   "busy_blocks": [{"start": "2026-03-02T09:00:00", "end": "2026-03-02T10:00:00"}],
   "week_start": "2026-03-02",
   "week_end": "2026-03-08",
@@ -382,8 +382,8 @@ discarded.
       "cluster_id": 0,
       "note_ids": [15, 23, 31],
       "note_count": 3,
-      "representative_title": "Optimización de Modelos",
-      "titles": ["Optimización de Modelos", "Hyperparameter Tuning"]
+      "representative_title": "Model Optimization",
+      "titles": ["Model Optimization", "Hyperparameter Tuning"]
     }
   ],
   "total_notes": 120,
@@ -597,7 +597,7 @@ engine = create_engine(
     settings.database_url,      # postgresql+psycopg2://...
     pool_pre_ping=True,
     pool_recycle=3600,
-    pool_size=10,               # solo Postgres (no SQLite de tests)
+    pool_size=10,               # Postgres only (not test SQLite)
     max_overflow=10,
 )
 ```
@@ -684,8 +684,8 @@ it to a warning (e.g. Ollama in a neighboring container
 
 ```yaml
 ai-service:
-  profiles: ["ai"]            # opt-in en producción; en dev arranca siempre (#1486)
-  # sin puerto publicado al host (#1277)
+  profiles: ["ai"]            # opt-in in production; always started in dev (#1486)
+  # no port published to the host (#1277)
   volumes:
     - ${JOIDY_DATA_DIR:-./data}/db:/data/db
     - ${JOIDY_ENV_FILE:-./.env}:/app/.env:ro
@@ -730,7 +730,7 @@ docker compose exec ai-service bash
 ### 13.2 Tests
 
 ```bash
-make test-ai        # suite pytest de ai-service/tests/
+make test-ai        # pytest suite for ai-service/tests/
 ```
 
 ### 13.3 Manual testing
@@ -746,7 +746,7 @@ docker compose exec api curl -X POST http://ai-service:8002/embed \
   -H "X-Internal-Secret: $INTERNAL_SECRET" \
   -d '{"note_id": 1, "content": "Hello world"}'
 
-# Solo obtener el vector (sin escribir note_embeddings):
+# Only fetch the vector (without writing note_embeddings):
 docker compose exec api curl -X POST http://ai-service:8002/embed \
   -H "Content-Type: application/json" \
   -H "X-Internal-Secret: $INTERNAL_SECRET" \
