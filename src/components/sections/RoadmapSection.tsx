@@ -28,6 +28,9 @@ function isGitHubItem(item: unknown): item is GitHubItem {
     typeof candidate.number !== 'number' ||
     typeof candidate.title !== 'string' ||
     typeof candidate.html_url !== 'string' ||
+    // GitHub issue/PR URLs are always https — reject anything else so a
+    // malformed payload can't inject a non-HTTP(S) href.
+    !candidate.html_url.startsWith('https://') ||
     (candidate.state !== 'open' && candidate.state !== 'closed')
   ) {
     return false;
@@ -48,7 +51,12 @@ export function RoadmapSection() {
 
   useEffect(() => {
     fetch('/api/github')
-      .then(res => res.json())
+      .then(res => {
+        // Non-OK responses degrade to the empty state via the catch block
+        // instead of trusting whatever body the upstream returned.
+        if (!res.ok) throw new Error(`Failed to fetch roadmap items: ${res.status}`);
+        return res.json();
+      })
       .then((data: unknown) => {
         if (Array.isArray(data)) {
           // Fisher–Yates shuffle, then take only 3
