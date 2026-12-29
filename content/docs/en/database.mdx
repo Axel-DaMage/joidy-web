@@ -960,7 +960,7 @@ CREATE TABLE google_tokens (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL DEFAULT 1 UNIQUE,
     access_token TEXT,                 -- EncryptedText (Fernet, #1286)
-    refresh_token_encrypted TEXT,      -- Fernet explícito
+    refresh_token_encrypted TEXT,      -- explicit Fernet
     token_type VARCHAR NOT NULL DEFAULT 'Bearer',
     expires_at DATETIME,
     scope TEXT,
@@ -990,7 +990,7 @@ CREATE TABLE integration_tokens (
     id INTEGER PRIMARY KEY,
     provider VARCHAR(50) UNIQUE NOT NULL,
     access_token TEXT,                 -- EncryptedText (Fernet)
-    refresh_token_encrypted TEXT,      -- Fernet explícito
+    refresh_token_encrypted TEXT,      -- explicit Fernet
     token_type VARCHAR NOT NULL DEFAULT 'Bearer',
     expires_at DATETIME,
     scope TEXT,
@@ -1027,7 +1027,7 @@ CREATE TABLE email_accounts (
     email_address VARCHAR(320) NOT NULL,
     display_name VARCHAR(255),
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    credentials TEXT,                  -- EncryptedText (JSON cifrado con Fernet)
+    credentials TEXT,                  -- EncryptedText (JSON encrypted with Fernet)
     sync_cursor VARCHAR(255),
     watch_state JSON,
     last_sync_at TIMESTAMPTZ,
@@ -1880,15 +1880,15 @@ def _run_migrations():
 ### 6.2 Commands
 
 ```bash
-# Aplicar migraciones
+# Apply migrations
 make migrate
-# o
+# or
 docker compose exec api alembic -c /app/alembic.ini upgrade head
 
-# Ver estado
+# Check status
 make db-health
 
-# Crear migración
+# Create migration
 docker compose exec api alembic revision -m "description"
 ```
 
@@ -1977,9 +1977,9 @@ from the last `BACKUP_RETENTION_WEEKS` weeks (4). `BACKUP_ENABLED=false`
 disables the sidecar.
 
 ```bash
-joidy backup                                   # dump manual
-joidy restore data/backups/joidy-*.dump        # restaurar (rechaza DB en vivo)
-joidy restore data/backups/joidy-*.dump --force  # sobrescribir DB en vivo
-make backup-verify   # verificación round-trip: dump → restaurar a
-                     # joidy_test_restore (desechable) → health check
+joidy backup                                   # manual dump
+joidy restore data/backups/joidy-*.dump        # restore (refuses a live DB)
+joidy restore data/backups/joidy-*.dump --force  # overwrite live DB
+make backup-verify   # round-trip verification: dump → restore to
+                     # joidy_test_restore (disposable) → health check
 ```

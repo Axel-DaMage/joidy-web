@@ -247,31 +247,37 @@ function extractFrontmatter(lines) {
   }
 
   // Description: first prose paragraph after the H1 (skip blanks, HTML
-  // blocks, headings, lists, tables, fences, images).
-  let description = '';
+  // blocks, headings, lists, tables, fences, images). Paragraphs may wrap
+  // across lines — accumulate continuation lines until a blank line or the
+  // start of another block.
+  const descLines = [];
   let inFence = false;
   const start = titleLineIndex === -1 ? 0 : titleLineIndex + 1;
   for (let i = start; i < lines.length; i++) {
     const line = lines[i];
     if (/^\s*```/.test(line)) {
       inFence = !inFence;
+      if (descLines.length) break;
       continue;
     }
     if (inFence) continue;
     const trimmed = line.trim();
     if (!trimmed) {
-      if (description) break;
+      if (descLines.length) break;
       continue;
     }
-    if (/^([#>\-|<!]|\|)/.test(trimmed)) continue;
+    if (/^([#>\-|<!]|\|)/.test(trimmed)) {
+      if (descLines.length) break;
+      continue;
+    }
     // Drop leading bold field labels ("**Causa:** ...") — they are entry
     // markers, not descriptive prose — and skip candidates that are nothing
     // but a label ("**Síntoma:**" alone).
     const candidate = trimmed.replace(/^\*\*[^*\n]{1,40}:\*\*\s*/, '');
-    if (candidate.length < 20) continue;
-    description = stripMarkdown(candidate);
-    break;
+    if (!descLines.length && candidate.length < 20) continue;
+    if (candidate) descLines.push(candidate);
   }
+  let description = stripMarkdown(descLines.join(' '));
   if (description.length > 160) {
     description = description.slice(0, 157).replace(/\s+\S*$/, '') + '…';
   }

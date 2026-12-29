@@ -101,7 +101,7 @@ This copies `.env.example` to `.env`.
 
 1. Edit `.env`:
    ```env
-   OBSIDIAN_VAULT_PATH=/home/usuario/Documents/Obsidian
+   OBSIDIAN_VAULT_PATH=/home/user/Documents/Obsidian
    ```
 
 2. Or use the interactive setup:
@@ -163,8 +163,8 @@ failed to connect to the docker API at npipe:////./pipe/docker_engine
 
 **Solution:** In the `.env` file, use forward slashes (`/`) or relative paths with `~`:
 ```env
-OBSIDIAN_VAULT_PATH=C:/Users/tu_usuario/Documents/Obsidian
-# o:
+OBSIDIAN_VAULT_PATH=C:/Users/your_user/Documents/Obsidian
+# or:
 OBSIDIAN_VAULT_PATH=~/Documents/Obsidian
 ```
 
@@ -292,10 +292,10 @@ healthcheck failed
 **Solution:**
 
 ```bash
-# Verificar manualmente
+# Verify manually
 curl http://localhost:8000/health
 
-# Ver logs
+# View logs
 make logs-api
 ```
 
@@ -326,7 +326,7 @@ NetworkError
    container (derived from `API_PORT` in `.env`), not of the host shell:
    ```bash
    docker compose exec frontend env | grep VITE_API_URL
-   # Debe ser: http://localhost:8000 (o el valor de API_PORT)
+   # Should be: http://localhost:8000 (or the API_PORT value)
    ```
 
 3. Restart services:
@@ -463,10 +463,10 @@ PermissionError: [Errno 13] Permission denied
 **Solution:**
 
 ```bash
-# Linux: dar permisos
+# Linux: grant permissions
 chmod -R 755 /path/to/vault
 
-# O cambiar owner
+# Or change owner
 sudo chown -R $USER:$USER /path/to/vault
 ```
 
@@ -544,7 +544,7 @@ Invalid API key
 2. If revoked, create a new one
 3. Update `.env`:
    ```env
-   GEMINI_API_KEY=NuevaKey
+   GEMINI_API_KEY=NewKey
    ```
 4. Restart:
    ```bash
@@ -564,7 +564,7 @@ Connection refused to ai-service:8002
 
 ```bash
 make logs-ai
-# Verificar que el servicio esté corriendo
+# Verify the service is running
 ```
 
 ---
@@ -622,7 +622,7 @@ ERROR: data page checksum verification failed
 
 1. Back up the volume:
    ```bash
-   joidy backup   # dump comprimido en data/backups/
+   joidy backup   # compressed dump in data/backups/
    ```
 
 2. Delete and recreate:
@@ -648,20 +648,20 @@ ERROR: data page checksum verification failed
 # API
 curl http://localhost:8000/health
 
-# Verificar DB
+# Check DB
 make db-health
 ```
 
 ### 7.2 View Logs
 
 ```bash
-# Todos los servicios
+# All services
 make logs
 
-# Solo errores
+# Errors only
 make logs 2>&1 | grep -i error
 
-# Específicos
+# Specific services
 make logs-api
 make logs-ai
 make logs-worker
@@ -718,7 +718,7 @@ docker compose restart frontend
 ### 9.4 Check Ports
 
 ```bash
-# Solo :3000 (frontend) y :8000 (api) se publican al host; 8001/8002 son
-# internos de la red de compose (#1277) y nunca aparecerán aquí.
+# Only :3000 (frontend) and :8000 (api) are published to the host; 8001/8002 are
+# internal to the compose network (#1277) and will never appear here.
 lsof -i :3000 -i :8000
 ```
