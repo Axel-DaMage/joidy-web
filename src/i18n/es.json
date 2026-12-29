@@ -132,6 +132,10 @@
     "copy": "Copiar",
     "copied": "¡Copiado!"
   },
+  "install": {
+    "detected": "Detectado para tu sistema",
+    "download": "Descargar"
+  },
   "notFound": {
     "title": "Página no encontrada",
     "description": "La página que buscas no existe o fue movida.",
