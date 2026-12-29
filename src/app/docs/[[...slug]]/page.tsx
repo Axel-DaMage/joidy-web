@@ -124,7 +124,7 @@ const mdxComponents = {
     const text = extractText(props.children).trim();
     let colorClass = "text-[#cccccc]";
 
-    if (text === 'Yes') colorClass = "text-[#10b981] font-bold";
+    if (text === 'Yes' || text === 'Sí') colorClass = "text-[#10b981] font-bold";
     if (text === 'No') colorClass = "text-[#ef4444]";
 
     return (
