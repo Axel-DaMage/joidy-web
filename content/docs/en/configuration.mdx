@@ -1,0 +1,490 @@
+---
+title: "Configuration"
+description: "In a git checkout, the .env file resides at the repository root:"
+---
+## Metadata
+
+```yaml
+config_files:
+  - .env (root; en instalaciones de sistema: ~/.config/joidy/.env)
+  - .env.example (fuente canónica de variables)
+  - api/config.py
+  - ai-service/config.py
+  - worker/config.py
+config_method: Environment variables + Pydantic Settings
+```
+
+---
+
+## 1. The `.env` File
+
+### 1.1 Location
+
+In a git checkout, the `.env` file resides at the repository root:
+
+```
+joidy/
+├── .env              # ← Archivo local (ignorado por git)
+├── .env.example      # ← Plantilla canónica
+├── api/
+├── ai-service/
+├── worker/
+├── frontend/
+└── docker-compose.yml
+```
+
+On system installs (AUR / Homebrew), `joidy` stores the `.env` at `~/.config/joidy/.env` and mounts it into the containers via `JOIDY_ENV_FILE`.
+
+### 1.2 Generation
+
+```bash
+# Linux/macOS (checkout git)
+make setup
+
+# Instalaciones con la CLI
+joidy up
+
+# Windows
+powershell -ExecutionPolicy Bypass -File scripts/start.ps1
+```
+
+This copies `.env.example` to `.env` and automatically generates the required internal secrets (`SECRET_KEY`, `INTERNAL_SECRET`, `INTERNAL_API_TOKEN`, `POSTGRES_PASSWORD`).
+
+### 1.3 Minimal quick start
+
+To start Joidy locally you only need to set the essential variables in `.env` (the rest have safe defaults):
+
+```env
+OBSIDIAN_VAULT_PATH=~/Documentos/notas/mi-vault
+POSTGRES_USER=joidy
+POSTGRES_PASSWORD=        # generar con: openssl rand -hex 24
+POSTGRES_DB=joidy
+SECRET_KEY=               # generar con: openssl rand -hex 32
+APP_ENV=development
+GEMINI_API_KEY=           # opcional; sin proveedor de IA la app funciona igual
+```
+
+See **Section 2** for the full reference of every variable present in `.env.example`.
+
+---
+
+## 2. Variable Reference
+
+All variables defined in `.env.example` (active and commented-out optional ones) are documented below, grouped by functional domain. The sync between `.env.example` and this document is verified automatically by `scripts/check_env_docs_sync.sh` (`make lint` and CI).
+
+---
+
+### 2.1 Required and Database
+
+| Variable | Required | Default | Description and security implications |
+|----------|----------|---------|---------------------------------------|
+| `OBSIDIAN_VAULT_PATH` | Yes | `~/Documentos/notas/mi-vault` | Path on the host to your Obsidian vault. `joidy up` expands `~`; with plain `docker compose` use an absolute path. The worker needs read permissions (and write access on managed folders). |
+| `POSTGRES_USER` | Yes | `joidy` | PostgreSQL user used by the `postgres` container and to build `DATABASE_URL`. |
+| `POSTGRES_PASSWORD` | Yes | *(empty)* | PostgreSQL password. Generate a strong value (`openssl rand -hex 24`). It is only applied at volume initialization (`initdb`); changing it later requires updating the user in PostgreSQL. |
+| `POSTGRES_DB` | Yes | `joidy` | Name of the database shared by all services (`api`, `ai-service`, `worker`). |
+| `DATABASE_URL` | No | *(derived from `POSTGRES_*`)* | Full SQLAlchemy URL (e.g., `postgresql+psycopg2://joidy:CHANGE_ME@your-db-host:5432/joidy`). **Do not define it** on a standard Docker Compose install; use it only to point at an external PostgreSQL. |
+| `APP_ENV` | No | `development` | Runtime environment (`development` or `production`). In `production` it requires `AUTH_PASSWORD` and `INTERNAL_SECRET` to be set, and disables the permissive CORS fallback. |
+
+**`OBSIDIAN_VAULT_PATH` examples:**
+
+| OS | Example |
+|----|---------|
+| Linux | `/home/username/Documents/Obsidian` |
+| macOS | `/Users/username/Documents/Obsidian` |
+| Windows | `C:\Users\username\Documents\Obsidian` |
+
+---
+
+### 2.2 Security, Authentication and Network
+
+| Variable | Required | Default | Description and security implications |
+|----------|----------|---------|---------------------------------------|
+| `SECRET_KEY` | Yes | *(auto-generated at setup)* | Key for signing JWTs and deriving the Fernet key that encrypts sensitive DB fields (`api/encryption.py`, see `SECURITY.md`). Generate with `openssl rand -hex 32`. The `.env.example` placeholders (`change_this_to_a_random_secret_key`, `changeme`, `secret`, …) are rejected at runtime (#1393). **Rotating it invalidates all encrypted fields (including OAuth tokens).** |
+| `AUTH_PASSWORD` | In prod | *(empty)* | Single-user access password. It is recommended to leave it empty so the initial wizard (*Settings → Setup*) writes the bcrypt hash. If you write a bcrypt hash manually, escape each `$` as `$$` (`$$2b$$12$$...`) for Docker Compose (#1456, #1490). Plain-text values are deprecated and log a critical warning (#1265). Required when `APP_ENV=production`. |
+| `BCRYPT_ROUNDS` | No | `12` | bcrypt cost factor when hashing `AUTH_PASSWORD`. Higher values slow down brute force; do not lower it in production. |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | No | `720` | Lifetime in minutes of JWT access tokens (12 h by default, silently renewed via `/auth/refresh`, #1285). |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | No | `7` | Validity window in days of refresh tokens (they rotate on every call to `POST /auth/refresh`, #1285). |
+| `INTERNAL_SECRET` | In prod | *(auto-generated at setup)* | Shared secret for authenticating internal `api → ai-service` calls via the `X-Internal-Secret` header (#1277). With `APP_ENV=production`, `ai-service` rejects all requests (except `/health`) when it is missing. |
+| `INTERNAL_API_TOKEN` | Yes (internal) | *(auto-generated at setup)* | Dedicated credential for `worker → api` calls (#1275). **Never reuse `AUTH_PASSWORD`.** Known placeholders are rejected at runtime (#1393). |
+| `CORS_ALLOWED_ORIGINS` | In prod | *(empty)* | Comma-separated list of allowed origins (e.g., `http://localhost:3000,https://joidy.app`). In `development`, leaving it empty allows any origin **without** credentials; in `production` you must explicitly list your public origins. |
+| `TRUSTED_PROXIES` | No | *(empty)* | Comma-separated list of trusted reverse-proxy IPs/CIDRs (e.g., `127.0.0.1,10.0.0.0/8`). The API only trusts `X-Forwarded-For` for rate limiting when the direct peer matches this list (#1276). **Leave it empty** if there is no reverse proxy to avoid `X-Forwarded-For` spoofing. |
+| `BIND_ADDR` | No | `127.0.0.1` | Bind address on the host for the published ports (`frontend` and `api`). The default restricts access to localhost (#1277). Change it to `0.0.0.0` only if you want to expose Joidy on the LAN (terminate TLS at a reverse proxy if it leaves localhost; see `SECURITY.md`). |
+| `FRONTEND_PORT` | No | `3000` | Host-published port for the SvelteKit frontend. |
+| `API_PORT` | No | `8000` | Host-published port for the FastAPI API. |
+| `YJS_PORT` | No | `8003` | Host-published port for the Yjs real-time collaboration WebSocket server (#771). |
+| `PUBLIC_API_URL` | No | *(empty)* | Full public URL of the API for deployments behind a reverse proxy/TLS (e.g., `https://api.example.com` or `https://example.com/api`, #1582). When set, it takes precedence over port-based resolution; leave it empty on direct installs. |
+| `PUBLIC_YJS_URL` | No | *(empty)* | Full public URL of the Yjs WebSocket server for deployments behind a reverse proxy/TLS (e.g., `wss://collab.example.com`, #771). When empty, the browser uses `YJS_PORT` on the current host — and note-link guests use the WS URL derived from the `public_url` setting. Define it when Yjs lives on a different host/port than `public_url` (a separate collaboration domain): the frontend CSP also needs it to allow the WS origin (`hooks.server.ts`). |
+| `public_url` | No | *(empty)* | Setting in **Settings → Advanced** (persisted in `system_config`, not in `.env`): publicly reachable base URL of the frontend (e.g., `https://notes.example.com`). With it, shared-note links are generated as absolute (`<public_url>/shared/<token>`) and the shared-note endpoint returns `collab_ws_url = ws(s)://<host de public_url>[:puerto]/yjs` so remote guests can reach the owner's Yjs server. Without `public_url`, links use the browser origin and guests assume `YJS_PORT` on their own host. |
+
+> **Network isolation (#1277):** `ai-service` (8002) and `worker` (8001) publish no ports on the host; they are only reachable from the internal Docker Compose network.
+
+Manual `SECRET_KEY` generation:
+
+```bash
+# Linux/macOS
+openssl rand -hex 32
+
+# Python
+python3 -c "import secrets; print(secrets.token_hex(32))"
+```
+
+---
+
+### 2.3 Power Management (`docker.sock`, opt-in)
+
+The **Settings → Services** panel (`/system/power/*`) allows listing, hibernating, waking, and shutting down stack services. **It is disabled by default** as a security boundary documented in [`SECURITY.md`](https://github.com/Axel-DaMage/joidy/blob/development/SECURITY.md#gestión-de-energía-dockersock--función-opt-in-1278).
+
+| Variable | Required | Default | Description and security implications |
+|----------|----------|---------|---------------------------------------|
+| `POWER_MANAGEMENT_ENABLED` | No | `false` | Enables power management from the UI (#1278). When `false`, the container engine socket **is not mounted** and the mutation routes (`/system/power/sleep\|wake\|shutdown`) are not registered. **Residual risk when set to `true`:** mounting the Docker socket is equivalent to **root privileges on the host**; read `SECURITY.md` before enabling it. With `true`, `joidy up` adds `docker-compose.power.yml` automatically (manually: `docker compose -f docker-compose.yml -f docker-compose.power.yml up -d`). |
+| `DOCKER_SOCK_PATH` | No | `/var/run/docker.sock` | Path on the host to the container engine socket (only used when `POWER_MANAGEMENT_ENABLED=true`). On rootless Podman it is usually `/run/user/$(id -u)/podman/podman.sock` (limits the blast radius to the user instead of root). `joidy up` detects it automatically. |
+| `DOCKER_GID` | With Docker + `POWER_MANAGEMENT_ENABLED=true` | *(empty)* | Numeric GID of the group owning the Docker socket on Linux (`getent group docker \| cut -d: -f3`). The `docker-compose.power.yml` overlay requires a real GID (`${DOCKER_GID:?}`) and fails when empty to never fall back to group `0` (root). `joidy up` detects it automatically; not needed on rootless Podman. |
+
+---
+
+### 2.4 AI Providers and Tuning (`ai-service`)
+
+With no provider configured (or with `AI_SERVICE_ENABLED=false`), AI features (embeddings, chat, classification, semantic search) are disabled, but the rest of Joidy works normally.
+
+#### Providers, models and network
+
+| Variable | Required | Default | Description and security implications |
+|----------|----------|---------|---------------------------------------|
+| `AI_SERVICE_ENABLED` | No | `true` (dev) / `false` (prod) | Enables or disables all API calls to `ai-service`. In production (`docker-compose.yml`) it is `false` by default; to enable it in production also start the `ai` profile (`docker compose --profile ai up -d`). |
+| `GEMINI_API_KEY` | No* | *(empty)* | API key from [Google AI Studio](https://aistudio.google.com/app/apikey). Default provider for `LLM_MODEL` and `EMBEDDING_MODEL`. |
+| `OPENAI_API_KEY` | No* | *(empty)* | API key from [OpenAI](https://platform.openai.com/api-keys) (or an OpenAI-compatible router if you use `OPENAI_BASE_URL`). |
+| `OPENAI_BASE_URL` | No | *(empty)* | Custom base URL for OpenAI-compatible providers (StandardCompute, LiteLLM, vLLM, etc., e.g. `https://api.stdcmpt.com/v1`). Must use `https://` for remote hosts (#1330). |
+| `ANTHROPIC_API_KEY` | No* | *(empty)* | API key from [Anthropic](https://console.anthropic.com/) (Claude models). |
+| `OPENROUTER_API_KEY` | No* | *(empty)* | API key from [OpenRouter](https://openrouter.ai/settings). |
+| `COHERE_API_KEY` | No* | *(empty)* | API key from [Cohere](https://dashboard.cohere.com/api-keys). |
+| `OLLAMA_BASE_URL` | No | `http://host.docker.internal:11434` (compose) / `http://localhost:11434` (`config.py`) | URL of a local Ollama instance. `http://` is only accepted for loopback destinations (`localhost`, `127.0.0.0/8`, `::1`, `host.docker.internal`, `host.containers.internal`); remote hosts require `https://` or `ai-service` refuses to start (#1330). |
+| `ALLOW_INSECURE_BASE_URLS` | No | `false` | Opt-out of the base-URL policy above (#1330): downgrades the startup rejection to a warning. **Security implication:** sending `http://` outside loopback exposes your note contents and API keys in plain text; enable it only on isolated private networks (e.g., Ollama in a sibling container `http://ollama:11434`). |
+| `PROVIDER_PROXY_URL` | No | *(empty)* | Explicit HTTP/HTTPS proxy for `ai-service`'s outbound clients. The ambient `HTTP(S)_PROXY` / `ALL_PROXY` environment variables are deliberately ignored (`trust_env=False`) to prevent silent traffic redirection; define this variable only if providers must reach the Internet through a controlled proxy. |
+| `LLM_MODEL` | No | `gemini:gemini-2.0-flash` | LLM model in `proveedor:modelo` format (e.g., `gemini:gemini-2.0-flash`, `openai:gpt-4`, `anthropic:claude-3-opus-20240229`, `ollama:llama3`, `openrouter:anthropic/claude-3-opus`). |
+| `EMBEDDING_MODEL` | No | `gemini:models/text-embedding-004` | Embeddings model in `proveedor:modelo` format. |
+| `LLM_MAX_TOKENS` | No | `0` | Minimum floor for `max_tokens` in LLM calls (`0` = use the endpoint's default). Useful with reasoning routers (e.g., StandardCompute) that consume `max_tokens` on hidden reasoning before emitting content. |
+
+*\*At least one configured provider is required if you want to use AI features.*
+
+#### Timeouts, retries, cache and rate limit
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `EMBED_TIMEOUT` | `30` | Timeout in seconds for embedding requests to external providers. |
+| `LLM_TIMEOUT` | `60` | Timeout in seconds for LLM generation. |
+| `CONNECT_TIMEOUT` | `5` | Timeout in seconds for establishing the TCP connection to the provider. |
+| `MAX_REQUESTS_PER_MINUTE` | `12` | `ai-service`'s own requests-per-minute limit (tuned to the 15 RPM free tier). |
+| `AI_RETRY_MAX_ATTEMPTS` | `5` | Maximum number of retries on transient provider errors. |
+| `AI_RETRY_BASE_DELAY_SECONDS` | `1.0` | Initial wait (seconds) of the exponential backoff between retries. |
+| `AI_RETRY_MAX_DELAY_SECONDS` | `30.0` | Maximum cap (seconds) of the backoff between retries. |
+| `CACHE_TTL_SECONDS` | `3600` | TTL in seconds of `ai-service`'s response cache. |
+| `CACHE_MAX_SIZE` | `2048` | Maximum number of entries in `ai-service`'s response cache. |
+
+#### Request size limits (`ai-service`, #1324)
+
+These limits prevent a single request from exhausting paid provider quotas, consuming excessive memory, or blocking the event loop:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `MAX_EMBED_CONTENT_CHARS` | `100000` | Maximum characters per text sent to `/embed`. |
+| `MAX_CLASSIFY_CONTENT_CHARS` | `10000` | Maximum characters per text sent to `/classify`. |
+| `MAX_CLASSIFY_TAG_ITEMS` | `100` | Maximum candidate tags in `/classify`. |
+| `MAX_TAG_CHARS` | `100` | Maximum length of each tag in `/classify`. |
+| `MAX_CHAT_MESSAGES` | `50` | Maximum messages per chat request. |
+| `MAX_CHAT_MESSAGE_CHARS` | `20000` | Maximum length of each chat message. |
+| `MAX_CHAT_CONTEXT_ITEMS` | `50` | Maximum context items attached to the chat. |
+| `MAX_CHAT_CONTEXT_ITEM_CHARS` | `500` | Maximum length of each chat context item. |
+| `MAX_RAG_QUESTION_CHARS` | `1000` | Maximum length of the question in `/rag`. |
+| `MAX_RAG_TOP_K` | `20` | Upper limit of retrieved documents (`top_k`) in `/rag`. |
+| `MAX_RECAP_NOTE_TITLES` | `50` | Maximum note titles included in a recap. |
+| `MAX_RECAP_TITLE_CHARS` | `200` | Maximum length of each title in a recap. |
+| `MAX_CLUSTER_NOTES` | `2000` | Maximum notes processed in `/cluster`. |
+| `MAX_CLUSTER_MIN_SAMPLES` | `200` | Maximum allowed value for `min_samples` in `/cluster`. |
+
+---
+
+### 2.5 Obsidian Vault
+
+| Variable | Required | Default | Description and security implications |
+|----------|----------|---------|---------------------------------------|
+| `OBSIDIAN_VAULT_PATH` | Yes | `~/Documentos/notas/mi-vault` | Path on the host to the Obsidian vault (see Section 2.1). |
+| `DAILY_NOTES_FOLDER` | No | `Diario` | Vault-relative folder where daily notes are generated. |
+| `VAULT_OBJECTIVES_FOLDER` | No | `Objetivos` | Vault-relative folder for the managed objectives files. |
+| `VAULT_SKILLS_FOLDER` | No | `Habilidades` | Vault-relative folder for the generated skills summary. |
+| `OBSIDIAN_WEBHOOK_SECRET` | No | *(empty)* | Optional secret to validate calls to `/webhook/obsidian` (`X-Webhook-Secret` header). Recommended if you expose the API outside localhost. |
+
+#### Vault Git Sync (`worker`, #768)
+
+Worker-side git operations on the vault (clone/pull at startup, debounced commit, and periodic push). The repository link is managed via `POST /vault/git/link`; these variables act as defaults when `.obsidian/plugins/obsidian-git/data.json` does not exist (it overrides them when present):
+
+| Variable | Required | Default | Description and security implications |
+|----------|----------|---------|---------------------------------------|
+| `GIT_SYNC_ENABLED` | No | `false` | Enables the git sync task in the worker. Disabled by default (the worker runs no git operations). |
+| `GIT_SYNC_AUTO_PUSH` | No | `false` | Enables periodic automatic push to the configured remote. |
+| `GIT_SYNC_PULL_ON_STARTUP` | No | `true` | Runs `git pull` on worker startup if the vault is already linked. |
+| `GIT_SYNC_COMMIT_INTERVAL` | No | `900` | Minimum interval in seconds between automatic commits (15 min by default; configurable per vault via `/vault/git/conditions`, #772). |
+| `GIT_SYNC_PUSH_INTERVAL` | No | `3600` | Minimum interval in seconds between automatic pushes (60 min by default; configurable per vault via `/vault/git/conditions`, #772). |
+| `GIT_SYNC_PULL_INTERVAL` | No | `0` | Interval in seconds for periodic pulls (`0` disables them; the startup pull and manual triggers remain active). |
+| `IGNORE_OBSIDIAN_GIT_CONFIG` | No | `false` | If `true`, ignores values from `.obsidian/plugins/obsidian-git/data.json` and uses only the stored conditions and defaults (#772). |
+| `GIT_SYNC_BRANCH` | No | *(empty)* | Branch to sync; empty uses the linked repository's default branch. |
+| `GIT_SYNC_MERGE_STRATEGY` | No | `merge` | Strategy when pulling (`merge` or `rebase`). |
+| `GIT_SYNC_ALLOWED_HOSTS` | No | `github.com` | Comma-separated list of allowed remote hosts (a base entry also matches its subdomains). **Security implication:** pinned to `github.com` by default and verified both at link time and before every `clone`/`pull`/`push` to prevent a malicious `repo_url` from leaking `GITHUB_TOKEN` or vault contents to an attacker host. |
+| `GIT_SYNC_AUTHOR_NAME` | No | `joidy-bot` | Author name used in sync commits, merges, and rebases. |
+| `GIT_SYNC_AUTHOR_EMAIL` | No | `bot@joidy.local` | Author email used in sync commits, merges, and rebases. |
+
+---
+
+### 2.6 Integrations
+
+#### GitHub
+
+| Variable | Required | Default | Description and security implications |
+|----------|----------|---------|---------------------------------------|
+| `GITHUB_CLIENT_ID` | No | *(empty)* | Client ID of the GitHub OAuth App (Device Flow and Web Flow). |
+| `GITHUB_CLIENT_SECRET` | No | *(empty)* | Client Secret of the GitHub OAuth App. **Sensitive secret.** |
+| `GITHUB_OAUTH_WEB_URL` | No | *(empty)* | Redirect URL for the OAuth Web Flow fallback. |
+| `GITHUB_TOKEN` | No | *(empty)* | Personal Access Token with `repo` scope (legacy method; prefer OAuth). **Sensitive secret.** |
+| `GITHUB_USERNAME` | No | *(empty)* | GitHub username (used with the legacy PAT). |
+| `GITHUB_WEBHOOK_URL` | No | *(empty)* | Public callback URL where GitHub will deliver webhooks. |
+| `GITHUB_WEBHOOK_SECRET` | No | *(empty)* | Shared secret GitHub signs each delivery with (`X-Hub-Signature-256`). Per-repository secrets created during webhook registration take precedence; if none is configured, the endpoint fails closed (`fail-closed`, #1318). |
+
+**Obtaining OAuth:**
+1. Go to GitHub Settings → Developer settings → OAuth Apps → New OAuth App
+2. Homepage URL: `http://localhost:3000`
+3. Authorization callback URL: `http://localhost:8000/integrations/github/callback`
+4. Device authorization callback URL: `http://localhost:8000/integrations/github/device`
+
+#### Google (Calendar, Tasks, Gmail, Contacts)
+
+| Variable | Required | Default | Description and security implications |
+|----------|----------|---------|---------------------------------------|
+| `GOOGLE_CLIENT_ID` | No | *(empty)* | Client ID of the OAuth client (Web application) in Google Cloud Console. |
+| `GOOGLE_CLIENT_SECRET` | No | *(empty)* | Client Secret of the Google OAuth client. **Sensitive secret.** |
+| `GOOGLE_REDIRECT_URI` | No | `http://localhost:8000/integrations/google/callback` | Callback URL registered under *Authorized redirect URIs*. |
+| `GOOGLE_GMAIL_PUBSUB_TOPIC` | No | *(empty)* | Full GCP Pub/Sub topic resource for Gmail push notifications (`projects/<project>/topics/<topic>`, #42). Requires publish permissions for `gmail-api-push@system.gserviceaccount.com`. When empty, `POST /integrations/gmail/watch` returns 503 but polling (`GET /integrations/gmail/messages?since=…`, `/history`) keeps working. |
+
+**Obtaining and verifying Google OAuth:**
+1. Go to [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials) and create an OAuth client ID (*Web application*).
+2. Add `GOOGLE_REDIRECT_URI` to *Authorized redirect URIs* and enable the Calendar, Tasks, Gmail, and People (Contacts) APIs.
+3. A client in *Testing* mode only works for registered test users; for production Google requires consent-screen verification with a public privacy policy URL (see [`PRIVACY.md`](https://github.com/Axel-DaMage/joidy/blob/development/PRIVACY.md)).
+
+#### Strava
+
+| Variable | Required | Default | Description and security implications |
+|----------|----------|---------|---------------------------------------|
+| `STRAVA_CLIENT_ID` | No | *(empty)* | Client ID of your app in [Strava API Settings](https://www.strava.com/settings/api). |
+| `STRAVA_CLIENT_SECRET` | No | *(empty)* | Client Secret of your Strava app. **Sensitive secret.** |
+| `STRAVA_REDIRECT_URI` | No | `http://localhost:8000/integrations/strava/callback` | OAuth callback URL registered in Strava. |
+| `STRAVA_WEBHOOK_VERIFY_TOKEN` | No | *(empty)* | Random token for the Strava webhook subscription handshake (#44). While empty, `GET/POST /integrations/strava/webhook` remain disabled (404). |
+
+#### Spotify
+
+| Variable | Required | Default | Description and security implications |
+|----------|----------|---------|---------------------------------------|
+| `SPOTIFY_CLIENT_ID` | No | *(empty)* | Client ID of your app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). |
+| `SPOTIFY_CLIENT_SECRET` | No | *(empty)* | Client Secret of your Spotify app. **Sensitive secret.** |
+| `SPOTIFY_REDIRECT_URI` | No | `http://localhost:8000/integrations/spotify/callback` | OAuth callback URL registered in Spotify. |
+
+#### Telegram Bot
+
+| Variable | Required | Default | Description and security implications |
+|----------|----------|---------|---------------------------------------|
+| `TELEGRAM_BOT_TOKEN` | No | *(empty)* | Bot token obtained from `@BotFather`. Leave it empty to disable the integration. **Sensitive secret.** |
+| `TELEGRAM_ALLOWED_USER_ID` | No | *(empty)* | Numeric ID of your Telegram user (obtained from `@userinfobot`). Restricts who can interact with the bot; **highly recommended** if you enable the bot. |
+| `TELEGRAM_WEBHOOK_SECRET` | No | *(empty)* | Shared secret Telegram sends in `X-Telegram-Bot-Api-Secret-Token` on every webhook. Optional but **recommended** to prevent forged requests to `POST /telegram/webhook`. |
+
+The API exposes `POST /telegram/webhook` with the `/note`, `/goal`, `/checkin`, `/ask`, and `/status` commands (see README → Telegram Bot). Register it with `PUT /telegram/webhook` (with JWT) passing `secret_token=TELEGRAM_WEBHOOK_SECRET`.
+
+#### Web Push (VAPID)
+
+Generate the key pair with `npx web-push generate-vapid-keys`:
+
+| Variable | Required | Default | Description and security implications |
+|----------|----------|---------|---------------------------------------|
+| `VAPID_PUBLIC_KEY` | No | *(empty)* | VAPID public key delivered to the browser to subscribe to push notifications. |
+| `VAPID_PRIVATE_KEY` | No | *(empty)* | VAPID private key used by the API to sign Web Push deliveries. **Sensitive secret.** |
+| `VAPID_CLAIM_EMAIL` | No | `contacto@joidy.dev` | Contact email included in the VAPID `mailto:` claim required by browser push services. |
+
+---
+
+### 2.7 Backups
+
+`joidy up` starts a `backup` sidecar (the `backup` Compose profile) that runs `pg_dump -Fc` periodically with retention pruning. Plain `docker compose up` and `make dev` do not start it unless you enable `--profile backup`.
+
+| Variable | Required | Default | Description and security implications |
+|----------|----------|---------|---------------------------------------|
+| `BACKUP_ENABLED` | No | `true` | Set it to `false` so `joidy up` does not start the automatic-backup sidecar. |
+| `BACKUP_SCHEDULE` | No | `0 3 * * *` | Cron expression (`M H DOM MON DOW`) or `@hourly`/`@daily`/`@weekly`/`@monthly`, evaluated in `USER_TIMEZONE`. Defaults to every day at 03:00. |
+| `BACKUP_RETENTION_DAYS` | No | `14` | Number of days for which all daily dumps are kept. |
+| `BACKUP_RETENTION_WEEKS` | No | `4` | Number of weeks for which the weekly dump matching `BACKUP_WEEKLY_DAY` is kept. |
+| `BACKUP_WEEKLY_DAY` | No | `0` | Day of the week chosen for weekly retention (`0` = Sunday … `6` = Saturday). |
+| `JOIDY_BACKUP_DIR` | No | `<data dir>/backups` | Host directory where dumps are stored. |
+| `BACKUP_ON_START` | No | `false` | If `true`, takes a backup immediately when the sidecar starts (useful to verify the configuration). |
+| `BACKUP_ENCRYPTION_KEY` | No | *(empty)* | Optional passphrase to encrypt dumps in streaming with AES-256-CBC/PBKDF2 (`*.dump.enc`) before they touch disk. **Security implication:** without this key dumps contain the entire DB in plain text on disk (`0600` permissions, see [`SECURITY.md`](https://github.com/Axel-DaMage/joidy/blob/development/SECURITY.md#copias-de-seguridad)). **Losing the key makes encrypted dumps unrecoverable.** |
+
+---
+
+### 2.8 Timezone, Daily Ritual and Idle Watchdog
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `USER_TIMEZONE` | No | `UTC` | IANA timezone used for day boundaries (streaks, gamification, mood, backup cron; e.g., `America/Santiago`, `Europe/Madrid`, #650). |
+| `RITUAL_DAY_CUTOFF_HOUR` | No | `4` | Local time (`0`–`23`, in `USER_TIMEZONE`) at which the "ritual day" changes (#1808). Before that hour, the Startup still belongs to the previous day. |
+| `JOIDY_IDLE_TIMEOUT` | No | `15` | Minutes of inactivity (no HTTP connections, active DB sessions, or vault changes) after which `joidy idle` puts the stack to sleep. Enable the watcher with `joidy idle enable`. |
+| `JOIDY_IDLE_POLL_SECONDS` | No | `60` | Polling interval in seconds of the inactivity watcher. |
+
+---
+
+### 2.9 Monitoring (Grafana)
+
+| Variable | Required | Default | Description and security implications |
+|----------|----------|---------|---------------------------------------|
+| `GRAFANA_ADMIN_PASSWORD` | Only with `docker-compose.monitoring.yml` | *(empty)* | Password for the Grafana admin user. Generate a strong value (`openssl rand -hex 24`) if you enable the monitoring stack. |
+
+---
+
+### 2.10 Docker Images, Advanced Internals and Development
+
+#### Docker Images
+
+| Variable | Default | Description and security implications |
+|----------|---------|---------------------------------------|
+| `DOCKER_REGISTRY` | `d4mag3` | Source namespace/registry for the `joidy-*` images (useful for forks or private mirrors). |
+| `IMAGE_TAG` | `latest` | Image tag. `latest` is mutable; for reproducible deployments pin it to a release (e.g., `1.1.0-beta.8`), use `docker-compose.release.yml`, or pin by `sha256` digest (see `SECURITY.md`). |
+| `POSTGRES_IMAGE` | `pgvector/pgvector:0.8.7-pg16` | PostgreSQL+pgvector image. `docker-compose.yml` additionally pins the multi-arch digest (#1555); override it only if you explicitly want to change versions. |
+
+#### Advanced API internals (safe values — rarely modified)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `AI_SERVICE_URL` | `http://ai-service:8002` | Internal URL with which the API reaches `ai-service`. Only override outside Docker Compose. |
+| `WORKER_URL` | `http://worker:8001` | Internal URL with which the API reaches `worker`. Only override outside Docker Compose. |
+| `YJS_URL` | `http://yjs:8003` | Internal URL with which the API reaches the `yjs` WebSocket server (#771). Only override outside Docker Compose. |
+| `UPLOAD_DIR` | `data/uploads` | Directory where the API stores uploaded files. |
+| `UPLOAD_MAX_IMAGE_BYTES` | `10485760` (10 MB) | Maximum size in bytes allowed for image uploads. |
+| `UPLOAD_MAX_FILE_BYTES` | `52428800` (50 MB) | Maximum size in bytes allowed for general file uploads. |
+| `LOG_DIR` | `data/logs` | Application logs directory inside the `api` container. |
+| `XP_TABLE_JSON` | *(internal table)* | JSON object overriding XP awards per event (e.g., `{"note_created":10,"note_edited":5,"daily_activity":15,"goal_completed":50}`); merged on top of `DEFAULT_XP_TABLE` in `api/services/gamification_engine.py`. |
+| `EMBEDDING_RETRY_MAX_ATTEMPTS` | `8` | Maximum retries of the embeddings pipeline before moving a failure to dead-letter. |
+| `EMBEDDING_RETRY_BASE_SECONDS` | `60` | Base wait in seconds between embedding retries. |
+
+> The `worker`-service-exclusive internal variables (`API_URL`, `VAULT_PATH`, `EVENT_LOG_PATH`, `MAX_NOTE_FILE_SIZE`, `CALENDAR_SYNC_INTERVAL`, `WORKER_BIND_ADDR`) are internal wiring of `docker-compose.yml` and are not listed as operator configuration in `.env.example`.
+
+#### Development (`docker-compose.dev.yml`)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `ESBUILD_WORKERS` | `2` | Limits esbuild/Vite parallelism (`GOMAXPROCS`) in the frontend dev container to avoid OOM loops under cgroup memory limits. |
+
+---
+
+## 3. Code Configuration Files
+
+Each Python service loads its configuration via `pydantic_settings.BaseSettings` (`extra="ignore"`), reading the `.env` file (or `JOIDY_ENV_FILE` in `api/config.py`, #991):
+
+- **`api/config.py`**: database, internal URLs, secrets (`SECRET_KEY`, `INTERNAL_SECRET`, `INTERNAL_API_TOKEN`), CORS/proxies (`CORS_ALLOWED_ORIGINS`, `TRUSTED_PROXIES`), power management, JWT/bcrypt authentication, vault, OAuth/webhook integrations, Web Push, timezone, and daily ritual.
+- **`ai-service/config.py`**: keys and URLs of the 6 AI providers, strict validation of `OPENAI_BASE_URL` / `OLLAMA_BASE_URL` (#1330), explicit proxy, model selection, timeouts, retries, cache, and request limits (#1324).
+- **`worker/config.py`**: internal URLs, vault path, `INTERNAL_API_TOKEN`, persistent SQLite event log, maximum note size, Google Calendar sync interval, timezone, and ritual cutoff time.
+
+---
+
+## 4. Configuration from the Web
+
+### 4.1 Settings Panel
+
+Accessible via the gear icon in the header:
+
+1. **Appearance**: theme (dark/light), time format (12h/24h), accent colors, icon pack (Lucide/Phosphor).
+2. **Vault**: vault directory, Joidy folder, native vault writing.
+3. **Integrations**: GitHub, Google, Strava, Spotify, and Telegram Bot.
+4. **AI**: provider and API key.
+5. **Services**: status and power control (when `POWER_MANAGEMENT_ENABLED=true`).
+
+### 4.2 API Endpoints
+
+```bash
+# Obtener configuración
+GET /config/
+
+# Actualizar configuración
+POST /config/
+
+# Lista de claves disponibles
+GET /config/keys
+```
+
+---
+
+## 5. Docker Compose
+
+Containers receive their variables from `.env` (or `${JOIDY_ENV_FILE:-./.env}` on system installs). The `.env` file is mounted inside the `api` container as `/app/.env` to allow updates from the Settings panel, and persistent data is mounted at `${JOIDY_DATA_DIR:-./data}`.
+
+Optional overlays:
+- `docker-compose.dev.yml`: development with hot reload (`make dev`).
+- `docker-compose.power.yml`: mounts the container engine socket when `POWER_MANAGEMENT_ENABLED=true`.
+- `docker-compose.monitoring.yml`: monitoring stack (Prometheus + Grafana).
+- `docker-compose.release.yml`: images pinned to a specific release.
+
+---
+
+## 6. Development vs Production
+
+### 6.1 Development (`APP_ENV=development`)
+
+- Hot reload active and code volumes mounted (`make dev`).
+- `AI_SERVICE_ENABLED=true` by default in `docker-compose.dev.yml`.
+- If `CORS_ALLOWED_ORIGINS` is empty, origins are allowed without credentials.
+
+### 6.2 Production (`APP_ENV=production`)
+
+- Optimized images with no code mounts (`joidy up` / `docker-compose.yml`).
+- `AUTH_PASSWORD` and `INTERNAL_SECRET` are required.
+- `AI_SERVICE_ENABLED=false` by default (enable with `--profile ai`).
+- Explicitly define `CORS_ALLOWED_ORIGINS` and, if you are behind a reverse proxy with TLS, configure `TRUSTED_PROXIES` and `PUBLIC_API_URL`.
+
+---
+
+## 7. Security
+
+### 7.1 Do not commit `.env`
+
+`.env` and `data/` are ignored in `.gitignore`. Never push secrets to the repository.
+
+### 7.2 Sensitive variables
+
+Treat the following variables as secrets (do not share them or log them):
+
+- **Core and DB:** `SECRET_KEY`, `AUTH_PASSWORD`, `INTERNAL_SECRET`, `INTERNAL_API_TOKEN`, `POSTGRES_PASSWORD`, `DATABASE_URL`
+- **Backups and monitoring:** `BACKUP_ENCRYPTION_KEY`, `GRAFANA_ADMIN_PASSWORD`
+- **AI providers:** `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, `COHERE_API_KEY`
+- **Integrations and webhooks:** `GITHUB_CLIENT_SECRET`, `GITHUB_TOKEN`, `GITHUB_WEBHOOK_SECRET`, `GOOGLE_CLIENT_SECRET`, `STRAVA_CLIENT_SECRET`, `STRAVA_WEBHOOK_VERIFY_TOKEN`, `SPOTIFY_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `OBSIDIAN_WEBHOOK_SECRET`, `VAPID_PRIVATE_KEY`
+
+For details on encryption at rest, disclosure policy, `docker.sock`, and backup security, see [`SECURITY.md`](https://github.com/Axel-DaMage/joidy/blob/development/SECURITY.md).
+
+---
+
+## 8. Troubleshooting
+
+### 8.1 Vault path does not exist
+
+```
+Error: Vault path does not exist
+```
+
+**Solution:** Verify that `OBSIDIAN_VAULT_PATH` exists on the host and is an absolute path (or use `joidy up` to expand `~`).
+
+### 8.2 Invalid API key or provider rejected at startup
+
+```
+Error: Invalid API key
+```
+
+**Solution:** Verify the key in the corresponding provider's dashboard and confirm that `LLM_MODEL` / `EMBEDDING_MODEL` match a configured provider. If `ai-service` refuses to start because of `OPENAI_BASE_URL` or `OLLAMA_BASE_URL`, make sure to use `https://` for remote hosts (or consider `ALLOW_INSECURE_BASE_URLS=true` only on an isolated private network).
+
+### 8.3 Port in use
+
+```
+Error: Port already in use
+```
+
+**Solution:** Change `FRONTEND_PORT` or `API_PORT` in `.env`.
