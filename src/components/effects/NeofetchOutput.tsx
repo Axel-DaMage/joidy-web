@@ -17,7 +17,8 @@ const lines = [
   { label: "AI", value: "Gemini / OpenAI / Anthropic / Cohere / Ollama / OpenRouter", color: "text-[#FF00FF]" },
   { label: "DB", value: "PostgreSQL 16 + pgvector", color: "text-[#FF55AA]" },
   { label: "Worker", value: "Python asyncio", color: "text-[#FFAA55]" },
-  { label: "License", value: "GPL v3", color: "text-[#FFFF00]" },
+  { label: "Collab", value: "Yjs (CRDT) + share links", color: "text-[#8ae234]" },
+  { label: "License", value: "AGPL-3.0", color: "text-[#FFFF00]" },
 ];
 
 export function NeofetchOutput() {

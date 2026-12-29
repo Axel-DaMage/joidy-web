@@ -1,13 +1,13 @@
 ---
 title: Features
-description: Gamification, goals, mood tracking, Pomodoro, streaks, and PWA support.
+description: Gamification, goals, rituals, timers, collaboration, and PWA support.
 ---
 
 # Features
 
 ## Gamification
 
-Joidy awards flat XP per event — no length or backlink multipliers:
+Joidy awards XP per event type. The base table:
 
 | Event | XP |
 |-------|----|
@@ -23,27 +23,51 @@ Joidy awards flat XP per event — no length or backlink multipliers:
 | `calendar_task_completed` | +5 |
 | `calendar_task_completed_no_time` | +3 |
 | `day_fully_planned` | +15 |
-| `streak_milestone_*` (7/30/100/365 days) | +100 each |
+| `streak_milestone_7` / `_30` / `_100` / `_365` | +75 / +300 / +1 000 / +4 000 |
+| `strava_activity` / `strava_weekly_bonus` | +5 / +25 |
+| `ritual_startup_completed` / `ritual_startup_fast` | +10 / +5 |
+| `ritual_primary_completed` / `ritual_day_closed` | +40 / +10 |
+| `ritual_streak_milestone_*` (7/30/100/365 days) | +100 each |
+| `focus_clean_session` | +25 |
+| `streak_freeze_earned` / `streak_freeze_consumed` | 0 (ledger rows) |
 
-Values can be overridden per-install via `xp_*` keys in `system_config` (database).
+The economy has three guardrails:
+
+- **Within-day diminishing returns** — the nth award of the same event type on one logical day is multiplied by `0.65^(n-1)`; nothing is awarded after 12 occurrences. Ritual, weekly, milestone, and ledger events are exempt.
+- **Substance floors** — a `note_created` under 12 characters mints nothing (and neither do its tags); a `note_edited` whose content delta is under 50 characters is not a meaningful edit.
+- **Dedup keys** — pomodoros, ritual steps, Strava syncs, and milestone awards carry dedup keys, so replays and retries never double-pay.
+
+Values can be overridden per-install via `xp_<event>` keys in `system_config`, or in bulk with the `XP_TABLE_JSON` env var.
+
+### Levels
+
+Lifetime XP maps to **levels 1–100 on a geometric curve**: each level costs `2^0.1` times the previous one, so the last ten levels hold about half the total journey.
 
 ### Your plant
 
-Lifetime XP grows a virtual plant: **0** seed → **300** sprout → **1 200** seedling → **4 000** young → **10 000** mature → **25 000** flowering → **60 000** tree.
+The virtual plant has seven stages keyed to **levels**: **1** semilla → **15** brote → **30** plantón → **50** joven → **70** madura → **88** floreciendo → **100** árbol.
 
 ### Streaks
 
-One forgiven day per week (grace period). Milestones at 7, 30, 100, and 365 days each award +100 XP. Streaks are per-category via `/personal-streaks`, with check-in and freeze endpoints. Snowball-mode goals keep a persistent "never fails" streak.
+One forgiven day per week (grace period). Milestones at 7, 30, 100, and 365 days award scaled XP (+75 up to +4 000) and stock freeze shields. Streaks are per-category via `/personal-streaks`, with check-in and freeze endpoints. Snowball-mode goals keep a persistent "never fails" streak.
 
 ### Achievements
 
-Persisted in PostgreSQL and synced with the UI. `POST /achievements/{id}/unlock` is idempotent; the catalog is defined server-side.
+Persisted in PostgreSQL and synced with the UI. `POST /achievements/unlock` is idempotent; the catalog is defined server-side.
+
+## Today dashboard
+
+`/today` is the zero-decision entry point: it surfaces the day's ritual, goals, calendar, and streak state in one view, backed by `/inbox` triage and `/ritual` endpoints.
+
+## Daily ritual
+
+Startup and day-close flows (`GET /ritual/today`, step/complete/skip, close, shortlist) award XP favoring execution over planning — `ritual_primary_completed` pays +40, the largest non-milestone award. The logical day rolls over at `RITUAL_DAY_CUTOFF_HOUR` (default 4 AM), not midnight.
 
 ## Goals
 
-- Priority + manual sorting (`PATCH /goals/sort`), execution queue
+- Priority + manual sorting (`PATCH /goals/sort`), execution queue, inbox → review → execution pipeline
 - Every goal can link a **real note** — the goal's content lives in your vault
-- Archiving, one-off tasks
+- Archiving, one-off tasks, pause/resume
 - Reset modes: rollover, snowball, daily-reset
 - Auto-suggested icon/emoji on creation
 
@@ -51,13 +75,31 @@ Persisted in PostgreSQL and synced with the UI. `POST /achievements/{id}/unlock`
 
 `POST /mood/` daily check-in, plus `GET /mood/today`, `/mood/history`, `/mood/stats` — feeds the `/streaks` dashboard.
 
-## Pomodoro
+## Time Hub
 
-`POST /gamification/pomodoro` — pass `minutes` and an idempotent `pomodoro_id`; a completed session awards **+15 XP**. Multiple clock/timer styles in the UI.
+`/timers` is the unified time surface — Pomodoro plus other clock/timer styles. `POST /gamification/pomodoro` takes `minutes` and an idempotent `pomodoro_id`; a completed session awards **+15 XP**.
 
-## AI chat
+## Real-time collaboration
 
-Full assistant at `/ai` backed by `POST /ai/chat` — no dev-mode required (same for `/graph` and `/skills`). Providers: Gemini (primary), OpenAI, Anthropic, Cohere, Ollama, OpenRouter, plus any OpenAI-compatible endpoint.
+Notes can be edited live by multiple people through the yjs WebSocket server (Yjs CRDTs). Share links (`POST /notes/{id}/shares`) mint unguessable tokens with roles and optional expiration; recipients open `/shared/[token]` — no account needed to resolve a share.
+
+## Personalization & shell
+
+- Themes and accent colors, switchable icon packs (Lucide/Phosphor)
+- Notification center, command palette, i18n (es/en UI)
+- First-run onboarding tour plus the loopback-only setup wizard
+
+## Focus Mode — in development
+
+Focus Mode v2 (`/focus`) tracks sessions and web-filter rules and pays +25 XP for a distraction-free session. The backend is live; the UI is still dev-gated — enable dev mode to try it.
+
+## AI features — partially in development
+
+Embeddings, semantic search, classification, clustering, and the daily recap all run today. The conversational assistant at `/ai` (with `POST /ai/chat` + streaming) exists but its UI is dev-gated — treat it as beta. Same for `/graph`, `/skills`, `/contactos`, `/strava`, and `/spotify`: backends shipped, frontends in development. Providers: Gemini (primary), OpenAI, Anthropic, Cohere, Ollama, OpenRouter, plus any OpenAI-compatible endpoint.
+
+## Desktop app & agent CLI
+
+A Tauri 2 desktop app (~10 MB shell) ships as GitHub Release binaries for Linux and Windows — it bundles the services with an embedded database, no Docker required, and can also connect to a remote `JOIDY_SERVER_URL`. An agent-native Python CLI (`pipx`-installable, `--json` output) mirrors the public API for scripting and AI agents. See [Installation](/docs/installation).
 
 ## PWA
 

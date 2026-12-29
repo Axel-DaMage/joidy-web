@@ -36,7 +36,7 @@ function TerminalWindow() {
           <span className="text-[#00FFFF] select-none">$ </span>
           <span className="text-[#cccccc]">joidy up</span>
         </div>
-        <div className="text-[#888888]">[+] Running 6/6</div>
+        <div className="text-[#888888]">[+] Running 7/7</div>
         <div>
           <span className="text-emerald-400"> ✔</span>
           <span className="text-[#888888]"> Container </span>
@@ -54,6 +54,13 @@ function TerminalWindow() {
         <div>
           <span className="text-emerald-400"> ✔</span>
           <span className="text-[#888888]"> Container </span>
+          <span className="text-[#aaaaaa]">joidy-yjs-1</span>
+          <span className="text-[#555555]">{`         `}</span>
+          <span className="text-emerald-400">Started</span>
+        </div>
+        <div>
+          <span className="text-emerald-400"> ✔</span>
+          <span className="text-[#888888]"> Container </span>
           <span className="text-[#aaaaaa]">joidy-ai-service-1</span>
           <span className="text-[#555555]">{`  `}</span>
           <span className="text-emerald-400">Started</span>
@@ -62,6 +69,13 @@ function TerminalWindow() {
           <span className="text-emerald-400"> ✔</span>
           <span className="text-[#888888]"> Container </span>
           <span className="text-[#aaaaaa]">joidy-worker-1</span>
+          <span className="text-[#555555]">{`      `}</span>
+          <span className="text-emerald-400">Started</span>
+        </div>
+        <div>
+          <span className="text-emerald-400"> ✔</span>
+          <span className="text-[#888888]"> Container </span>
+          <span className="text-[#aaaaaa]">joidy-backup-1</span>
           <span className="text-[#555555]">{`      `}</span>
           <span className="text-emerald-400">Started</span>
         </div>
@@ -95,6 +109,13 @@ function TerminalWindow() {
           <span className="text-[#888888]">127.0.0.1:8000-&gt;8000/tcp</span>
         </div>
         <div>
+          <span className="text-[#aaaaaa]">joidy-yjs-1</span>
+          <span className="text-[#555555]">{`          `}</span>
+          <span className="text-emerald-400">Up 2 min (healthy)</span>
+          <span className="text-[#555555]">{`    `}</span>
+          <span className="text-[#888888]">127.0.0.1:8003-&gt;8003/tcp</span>
+        </div>
+        <div>
           <span className="text-[#aaaaaa]">joidy-ai-service-1</span>
           <span className="text-[#555555]">{`   `}</span>
           <span className="text-emerald-400">Up 2 min</span>
@@ -107,6 +128,11 @@ function TerminalWindow() {
           <span className="text-emerald-400">Up 2 min</span>
           <span className="text-[#555555]">{`            `}</span>
           <span className="text-[#888888]">8001/tcp</span>
+        </div>
+        <div>
+          <span className="text-[#aaaaaa]">joidy-backup-1</span>
+          <span className="text-[#555555]">{`       `}</span>
+          <span className="text-emerald-400">Up 2 min</span>
         </div>
         <div>
           <span className="text-[#aaaaaa]">joidy-frontend-1</span>

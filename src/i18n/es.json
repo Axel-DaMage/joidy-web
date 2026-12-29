@@ -8,9 +8,9 @@
     "title": "¿Qué es Joidy?",
     "description": "El entorno de notas donde tu aprendizaje sube de nivel. Escribe, conecta ideas y haz evolucionar tu conocimiento como si fuera un juego, dentro de un espacio seguro y 100% bajo tu control.",
     "pillars": [
-      { "title": "Notas → XP", "desc": "Cada nota, edición o actividad genera puntos de XP. Tu conocimiento se gamifica y trabajar en tus apuntes desbloquea nuevas funciones." },
+      { "title": "Notas → XP", "desc": "Cada nota, edición o actividad genera puntos de XP. Tu conocimiento se gamifica y cada apunte alimenta tu racha." },
       { "title": "100% Privado", "desc": "Al ser auto-hospedado, tus notas son verdaderamente tuyas y nadie más las puede leer. Sin servidores ajenos, sin nubes, sin tracking." },
-      { "title": "Grafo Vivo", "desc": "Conexiones automáticas entre notas y generación inteligente de categorías. Desbloquea habilidades y observa visualmente cómo crece tu conocimiento." }
+      { "title": "Grafo Vivo", "desc": "Conexiones automáticas entre notas y generación inteligente de categorías. Descubre relaciones que no sabías que existían." }
     ]
   },
   "problem": {
@@ -23,7 +23,7 @@
     ],
     "after": [
       { "title": "Gamificación real", "text": "el sistema de XP y las rachas transforman la escritura en un hábito diario adictivo." },
-      { "title": "Conexiones estructuradas", "text": "un árbol de habilidades automático que refleja visualmente tu maestría y progreso." },
+      { "title": "Conocimiento estructurado", "text": "clasificación automática y enlaces semánticos que reflejan lo que realmente sabes." },
       { "title": "Privacidad absoluta", "text": "base de datos local en tu disco duro, sin telemetría y sin dependencias externas." },
       { "title": "Enfoque total", "text": "cero configuraciones complejas. Tú solo escribes y el entorno clasifica todo por ti." }
     ]
@@ -41,18 +41,21 @@
   "features": {
     "title": "Features Clave",
     "items": [
-      { "title": "Gamificación", "desc": "XP events, rachas, planta evolutiva (semilla → árbol) y logros persistidos en PostgreSQL. Cada nota te sube de nivel.", "highlight": "Ningún otro PKM convierte conocimiento en crecimiento" },
-      { "title": "Grafo de Conocimiento", "desc": "Visualización de co-ocurrencia de tags que revela conexiones ocultas.", "highlight": "Conexiones que ninguna otra herramienta muestra" },
-      { "title": "Skill Tree", "desc": "Generado de tus tags. Ve tu expertise crecer y ramificarse al escribir.", "highlight": "Habilidades que evolucionan en tiempo real" },
+      { "title": "Gamificación", "desc": "Eventos de XP con retornos decrecientes dentro del día, niveles 1–100 en curva geométrica, rachas y una planta evolutiva (semilla → árbol) que crece con tu nivel.", "highlight": "Ningún otro PKM convierte conocimiento en crecimiento" },
+      { "title": "Colaboración en Tiempo Real", "desc": "Edita notas en vivo con sync CRDT (Yjs) y compártelas mediante enlaces públicos — sin cuenta para los espectadores.", "highlight": "PKM multijugador, aún auto-hospedado" },
+      { "title": "Grafo y Skills", "desc": "Grafo de co-ocurrencia de tags y un skill tree auto-generado que revela conexiones ocultas en tu vault (en beta).", "highlight": "Conexiones que ninguna otra herramienta muestra" },
       { "title": "Búsqueda Semántica", "desc": "Búsqueda vectorial con pgvector (PostgreSQL 16). Encuentra notas por significado.", "highlight": "Busca por significado, no por keyword" },
-      { "title": "Asistente IA", "desc": "Chatea con tus notas en /ai, auto-tagging y RAG semántico. 6 providers: Gemini, OpenAI, Anthropic, Cohere, Ollama, OpenRouter (+ compatible con OpenAI).", "highlight": "Tu IA, tus reglas, tu hardware" },
-      { "title": "Metas y Objetivos", "desc": "Prioridades, notas enlazadas, tareas one-off, archivado y modos rollover/snowball/daily-reset. Iconos auto-sugeridos. Rachas que nunca fallan.", "highlight": "Metas que se adaptan a tu ritmo" },
+      { "title": "Asistente IA", "desc": "Auto-tagging, clasificación y RAG semántico. 6 providers: Gemini, OpenAI, Anthropic, Cohere, Ollama, OpenRouter (+ compatible con OpenAI). Chat UI en beta.", "highlight": "Tu IA, tus reglas, tu hardware" },
+      { "title": "Metas y Objetivos", "desc": "Flujo inbox → revisión → ejecución con prioridades, notas enlazadas, modos rollover/snowball e iconos auto-sugeridos.", "highlight": "Metas que se adaptan a tu ritmo" },
       { "title": "Rachas y Mood", "desc": "Rachas configurables con check-ins, freezes y categorías — además de un check-in diario de ánimo con historial y estadísticas.", "highlight": "Cualquier hábito, un solo sistema" },
-      { "title": "Sincronización Obsidian", "desc": "Sync bidireccional — watcher de archivos más push instantáneo por webhook. Si tienes un vault, Joidy lo potencia.", "highlight": "Potencia tu vault existente" },
-      { "title": "Calendario y Tareas", "desc": "Google Calendar ya funciona: sync incremental, caché local y vista mensual — además de tareas planificables con prioridades, recurrencia y recordatorios.", "highlight": "Tu agenda, dentro de tu PKM" },
-      { "title": "Pomodoro", "desc": "+15 XP por sesión completada, con múltiples estilos de reloj y timer.", "highlight": "Enfoque que alimenta tu crecimiento" },
-      { "title": "Hub de Integraciones", "desc": "Sync con GitHub, bandeja unificada de Gmail vía n8n y bot de Telegram para quick-capture — con scaffold OAuth de Spotify y Strava.", "highlight": "Tu vida digital, conectada" },
-      { "title": "Push y Offline", "desc": "PWA instalable con notificaciones web-push y modo offline que sincroniza al volver.", "highlight": "Funciona incluso cuando tú no" }
+      { "title": "Sincronización Obsidian", "desc": "Sync bidireccional del vault — watcher de archivos más push instantáneo por webhook — con git sync opcional (commit/push/pull automático). Vault opcional.", "highlight": "Potencia tu vault existente" },
+      { "title": "Calendario y Tareas", "desc": "Sync bidireccional con Google Calendar con write-back y un cliente OAuth de Google compartido de un clic — tareas planificables con recurrencia, recordatorios y XP.", "highlight": "Tu agenda, dentro de tu PKM" },
+      { "title": "Time Hub", "desc": "Vista unificada /timers: pomodoro (+15 XP por sesión completada), cronómetros y múltiples estilos de reloj.", "highlight": "Enfoque que alimenta tu crecimiento" },
+      { "title": "Hub de Integraciones", "desc": "OAuth de GitHub, cliente nativo de Gmail en /gmail y bot de Telegram para quick-capture — Spotify y Strava en beta.", "highlight": "Tu vida digital, conectada" },
+      { "title": "App de Escritorio", "desc": "Shell ligero en Tauri (~10 MB) para Linux y Windows que se conecta a tu servidor Joidy auto-hospedado.", "highlight": "Shell nativo, tu servidor" },
+      { "title": "CLI para Agentes", "desc": "CLI en Python con salida --json e introspección de comandos, hecho para scripts y agentes IA con paridad sobre la API pública.", "highlight": "Cada acción, scripteable" },
+      { "title": "Push y Offline", "desc": "PWA instalable con notificaciones web-push y modo offline que sincroniza al volver.", "highlight": "Funciona incluso cuando tú no" },
+      { "title": "Personalización", "desc": "Temas, colores de acento, packs de iconos intercambiables (Lucide/Phosphor) y un tour guiado de onboarding en el primer arranque.", "highlight": "Hazlo tuyo" }
     ]
   },
   "techStack": {
@@ -67,7 +70,7 @@
     "terminalCaption": "joidy — el CLI que orquesta todo el stack",
     "appCaption": "localhost:3000 — el dashboard web",
     "app": {
-      "nav": ["Dashboard", "Notas", "Metas", "Grafo", "Skills", "Rachas", "Chat IA", "Calendario"],
+      "nav": ["Hoy", "Notas", "Metas", "Rachas", "Gmail", "Calendario", "Timers", "Analytics"],
       "stats": [
         { "label": "Nivel", "value": "12" },
         { "label": "XP", "value": "4,380" },
@@ -82,7 +85,7 @@
       ],
       "goalsTitle": "Metas activas",
       "goals": [
-        { "name": "Lanzar joidy v1.1", "progress": "72%" },
+        { "name": "Lanzar joidy v2.5", "progress": "72%" },
         { "name": "Leer 20 páginas al día", "progress": "45%" }
       ]
     }
@@ -108,15 +111,16 @@
   "faq": {
     "title": "FAQs",
     "items": [
-      { "q": "¿Joidy es gratis?", "a": "Sí. 100% open-source (GPL v3). Auto-hospedado. Tú controlas todo." },
-      { "q": "¿Necesito Obsidian?", "a": "No. La integración con Obsidian es nativa, pero la UI web funciona sin ella." },
-      { "q": "¿Qué pasa con mis datos?", "a": "Todo se queda en tu máquina — una base de datos PostgreSQL local en tu propio volumen Docker. Sin nube, sin tracking, sin telemetría." },
-      { "q": "¿Puedo usarlo desde mi celular?", "a": "Sí. Joidy es una PWA instalable (modo offline + notificaciones push), y el bot de Telegram te permite capturar notas, metas y check-ins de ánimo desde cualquier lugar." },
-      { "q": "¿Cómo funciona el sistema de XP?", "a": "XP fijo por acción: +10 por nota, +5 por edición, +15 por actividad diaria, +50 por meta completada, +15 por pomodoro. Los milestones de racha (7/30/100/365 días) otorgan +100 XP, y tu planta evoluciona de semilla a árbol." },
+      { "q": "¿Joidy es gratis?", "a": "Sí. 100% open-source (AGPL-3.0-or-later). Auto-hospedado. Tú controlas todo." },
+      { "q": "¿Necesito Obsidian?", "a": "No. El sync con vaults de Obsidian es nativo y opcional — incluye git sync — pero la app web es completa por sí sola." },
+      { "q": "¿Qué pasa con mis datos?", "a": "Todo se queda en tu máquina — una base de datos PostgreSQL local en tu propio volumen Docker, con backups automáticos cifrables. Sin nube, sin tracking, sin telemetría." },
+      { "q": "¿Puedo usarlo desde mi celular?", "a": "Sí. Joidy es una PWA instalable (modo offline + notificaciones push), y el bot de Telegram te permite capturar notas, metas y check-ins desde cualquier lugar." },
+      { "q": "¿Cómo funciona el sistema de XP?", "a": "Las acciones otorgan XP — +10 por nota, +5 por edición, +15 por pomodoro, +50 por meta completada — con retornos decrecientes al repetir la misma acción en un día. Los niveles van de 1 a 100 en curva geométrica, los milestones de racha (7/30/100/365 días) pagan 75/300/1000/4000 XP, y tu planta evoluciona de semilla a árbol al subir de nivel." },
       { "q": "¿Necesito API keys?", "a": "Solo para IA en la nube (Gemini, OpenAI, Anthropic, Cohere, OpenRouter). Ollama corre 100% local. Las funciones core no necesitan ninguna." },
+      { "q": "¿Hay app de escritorio o CLI?", "a": "Sí. Una app de escritorio ligera en Tauri (~10 MB, Linux y Windows) se conecta a tu servidor, y un CLI en Python orientado a agentes refleja la API pública con salida --json." },
       { "q": "¿Alguien puede ver mis notas?", "a": "No. Joidy es auto-hospedado. Sin servidor central, sin acceso. Ese es exactamente el punto." },
       { "q": "¿Puedo contribuir?", "a": "Claro. GitHub. PRs, issues e ideas son bienvenidas." },
-      { "q": "¿Qué stack usa?", "a": "SvelteKit, FastAPI, PostgreSQL + pgvector y 6 providers de IA. Orquestación con Docker Compose." }
+      { "q": "¿Qué stack usa?", "a": "Frontend SvelteKit, API FastAPI, worker + servicio de IA en Python, un servidor Node Yjs para colaboración en tiempo real y PostgreSQL 16 + pgvector — todo sobre Docker Compose." }
     ]
   },
   "donate": {
@@ -154,7 +158,7 @@
       "github": "GitHub",
       "docs": "Documentación",
       "reportBug": "Reportar Bug",
-      "license": "Licencia (GPL v3)"
+      "license": "Licencia (AGPL-3.0)"
     }
   },
   "header": {

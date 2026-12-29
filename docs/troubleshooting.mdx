@@ -5,7 +5,7 @@ description: Diagnose and fix the most common Joidy startup, API, vault, and AI 
 
 # Troubleshooting
 
-Common failure modes and their fixes. When in doubt, start with `joidy status` and `joidy logs`.
+Common failure modes and their fixes. When in doubt, start with `joidy doctor` (reports documented failure modes and their fix status), `joidy status`, and `joidy logs`.
 
 ## Startup
 
@@ -27,13 +27,14 @@ Restart your terminal after installing.
 ```env
 FRONTEND_PORT=3001
 API_PORT=8001
+YJS_PORT=8004
 ```
 
 ```bash
 joidy restart
 ```
 
-Only the frontend (`3000`) and API (`8000`) publish to the host, on loopback unless `BIND_ADDR` is set. `joidy up` also falls back to the next free port automatically (up to 5 attempts).
+Only the frontend (`3000`), API (`8000`), and yjs collab server (`8003`) publish to the host, on loopback unless `BIND_ADDR` is set. `joidy up` also falls back to the next free port automatically (up to 5 attempts).
 
 ### Missing `.env` or `OBSIDIAN_VAULT_PATH`
 
@@ -114,8 +115,19 @@ joidy restart
 ```bash
 joidy logs                                   # look for worker errors
 docker compose exec worker ls -la /vault     # is the vault mounted?
-curl -X POST http://localhost:8000/vault/sync  # force a sync
+curl -H "Authorization: Bearer <token>" http://localhost:8000/sync/status  # vault sync state
 ```
+
+## Collaboration
+
+### Real-time editing is not syncing
+
+```bash
+curl http://localhost:8003/health   # yjs server health
+joidy logs yjs
+```
+
+If the collab server lives on a separate host or domain, set `PUBLIC_YJS_URL` so the frontend knows where to connect. Share links resolve through `GET /notes/shared/{share_token}` — a revoked or expired token no longer resolves.
 
 ## AI service
 

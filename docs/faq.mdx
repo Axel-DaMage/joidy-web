@@ -1,9 +1,13 @@
 ---
 title: FAQ
-description: Frequently asked questions about running and configuring Joidy.
+description: Frequently asked questions about running, licensing, and configuring Joidy.
 ---
 
 # FAQ
+
+## Is Joidy free?
+
+Yes — Joidy is free and open source under the **AGPL-3.0-or-later** license. Development is supported through [GitHub Sponsors](https://github.com/sponsors/Axel-DaMage).
 
 ## Do I need an AI API key?
 
@@ -11,11 +15,23 @@ No. Core features work without any key. Cloud providers (Gemini, OpenAI, Anthrop
 
 ## Do I need Obsidian?
 
-No. The vault integration is native but optional — the web UI works without it. If you do use it, set `OBSIDIAN_VAULT_PATH` and the worker syncs your notes. See [Integrations](/docs/integrations).
+No. The vault integration is native but optional — the web UI works without it. If you do use it, set `OBSIDIAN_VAULT_PATH` and the worker syncs your notes; `GIT_SYNC_*` can additionally mirror the vault to a git remote. See [Integrations](/docs/integrations).
 
 ## Where does my data live?
 
 Everything stays on your machine: a local PostgreSQL database inside a Docker volume, plus your Obsidian vault. No cloud, no telemetry. See [Security](/docs/security).
+
+## Is there a desktop app?
+
+Yes — a Tauri 2 app (~10 MB) ships as `.AppImage`/`.deb` (Linux) and `.exe`/`.msi` (Windows) on GitHub Releases. It bundles the services with an embedded database, so no Docker is required, and it can also connect to a remote server via `JOIDY_SERVER_URL`. See [Installation](/docs/installation).
+
+## Can I script Joidy or drive it with an AI agent?
+
+Yes — an agent-native Python CLI (`pipx`-installable) mirrors the public API, emits `--json`, and exposes `joidy commands --json` for introspection. Everything it does goes through the same REST API documented in the [API Reference](/docs/api-reference).
+
+## Can I share or co-edit notes?
+
+Yes — notes support real-time collaborative editing (Yjs CRDTs over the `yjs` WebSocket service) and public share links that open at `/shared/[token]` with roles and optional expiration.
 
 ## How do I update Joidy?
 
@@ -28,16 +44,20 @@ Database migrations run automatically on API start.
 
 ## How do backups work?
 
-A sidecar container runs `pg_dump -Fc` on a cron schedule (`BACKUP_SCHEDULE`) into `data/backups/`, with daily + weekly retention. Manual: `joidy backup` / `joidy restore <file>`. See [Operations](/docs/operations).
+A sidecar container runs `pg_dump -Fc` on a cron schedule (`BACKUP_SCHEDULE`) into `data/backups/`, with daily + weekly retention and optional encryption (`BACKUP_ENCRYPTION_KEY`). Manual: `joidy backup` / `joidy restore <file>`. See [Operations](/docs/operations).
 
 ## Can I reach Joidy from other devices on my network?
 
-The frontend binds `127.0.0.1` by default. Set `BIND_ADDR` in `.env` to expose other interfaces, and review [Security](/docs/security) before opening it beyond loopback.
+The frontend binds `127.0.0.1` by default. Set `BIND_ADDR` in `.env` to expose other interfaces, and review [Security](/docs/security) before opening it beyond loopback. For a split-host setup (e.g. collab on another domain) use `PUBLIC_API_URL` / `PUBLIC_YJS_URL`.
 
 ## Can I use it from my phone?
 
-Yes — Joidy is an installable PWA, and the Telegram bot captures notes, goals, and mood check-ins from anywhere. See [Integrations](/docs/integrations).
+Yes — Joidy is an installable PWA with web-push, and the Telegram bot captures notes, goals, and mood check-ins from anywhere. See [Integrations](/docs/integrations).
+
+## Which features are still in development?
+
+The `/ai` chat, `/graph`, `/skills`, `/focus`, `/strava`, `/spotify`, and `/contactos` pages are dev-gated — their backends are live but the UIs are beta. Everything on the main rail (`/today`, notes, goals, streaks, `/gmail`, `/calendar`, `/timers`, `/analytics`) is shipped.
 
 ## Something is broken — where do I look?
 
-Start with [Troubleshooting](/docs/troubleshooting), then `joidy status` and `joidy logs`. If it is still broken, open an issue on [GitHub](https://github.com/Axel-DaMage/joidy/issues).
+Start with [Troubleshooting](/docs/troubleshooting), then `joidy doctor`, `joidy status`, and `joidy logs`. If it is still broken, open an issue on [GitHub](https://github.com/Axel-DaMage/joidy/issues).

@@ -1,6 +1,6 @@
 ---
 title: Installation
-description: All supported ways to install Joidy — installer script, PowerShell/WSL2, Homebrew, AUR, and manual.
+description: All supported ways to install Joidy — installer script, PowerShell/WSL2, Homebrew, AUR, desktop app, Python CLI, and manual.
 ---
 
 # Installation
@@ -11,7 +11,7 @@ description: All supported ways to install Joidy — installer script, PowerShel
 curl -fsSL https://raw.githubusercontent.com/Axel-DaMage/joidy/development/scripts/install.sh | bash
 ```
 
-Installs the `joidy` CLI, clones the stack, generates secrets, and starts services.
+Installs the `joidy` CLI, clones the stack, generates secrets, and starts services. The script resolves the latest release tag itself.
 
 ## Windows
 
@@ -22,6 +22,23 @@ irm https://raw.githubusercontent.com/Axel-DaMage/joidy/development/scripts/inst
 ```
 
 WSL2 is fully supported — see the [upstream troubleshooting guide](https://github.com/Axel-DaMage/joidy/blob/HEAD/docs/troubleshooting.md) for common issues (line endings, Docker integration, paths).
+
+## Desktop app
+
+A Tauri 2 desktop app (~10 MB shell) ships with each release on [GitHub Releases](https://github.com/Axel-DaMage/joidy/releases):
+
+- Linux: `Joidy_*.AppImage`, `Joidy_*.deb`
+- Windows: `Joidy_*-setup.exe` (NSIS), `Joidy_*.msi`
+
+The app bundles the frontend, API, AI service, and worker with an embedded database — no Docker, Python, or Node.js required. It can also act as a thin client for a remote server via `JOIDY_SERVER_URL`. Signed auto-updates come through `tauri-plugin-updater`. Details: [upstream `docs/desktop.md`](https://github.com/Axel-DaMage/joidy/blob/development/docs/desktop.md).
+
+## Python CLI (agent-native)
+
+A Typer-based CLI mirrors the public API for scripts and AI agents — every command supports `--json`, and `joidy commands --json` emits machine-readable introspection:
+
+```bash
+pipx install 'git+https://github.com/Axel-DaMage/joidy#subdirectory=cli'
+```
 
 ## Package managers
 
@@ -47,6 +64,14 @@ joidy up          # or: docker compose up -d
 
 First boot takes ~2 min: images build, PostgreSQL initializes, and Alembic migrations run (`make migrate` to apply manually).
 
+## Pinned production images
+
+Each release publishes pinned images plus a `SHA256SUMS.txt` manifest:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.release.yml up -d
+```
+
 ## Updating
 
 ```bash
@@ -56,7 +81,7 @@ joidy restart     # rebuild required after pulling source changes
 
 ## Port conflicts
 
-`joidy up` tries the configured `FRONTEND_PORT`/`API_PORT` and falls back automatically (up to 5 subsequent ports), persisting the winner to `.env`. To pin ports yourself, set them in `.env`.
+`joidy up` tries the configured `FRONTEND_PORT`/`API_PORT` and falls back automatically (up to 5 subsequent ports), persisting the winner to `.env`. `YJS_PORT` (collab, 8003) is not covered by the fallback — pin it in `.env` if it conflicts.
 
 ## Data locations
 
