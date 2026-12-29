@@ -35,7 +35,6 @@ export interface Dict {
     title: string;
     description: string;
     terminalCaption: string;
-    appCaption: string;
     app: {
       nav: string[];
       stats: { label: string; value: string }[];

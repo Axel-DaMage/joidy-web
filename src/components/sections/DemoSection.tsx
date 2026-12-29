@@ -185,7 +185,6 @@ export function DemoSection() {
           transition={{ duration: 0.6, delay: 0.15 }}
         >
           <ScreenshotCarousel />
-          <WindowCaption>{t.demo.appCaption}</WindowCaption>
         </m.div>
       </div>
     </Section>
