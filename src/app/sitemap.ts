@@ -1,8 +1,9 @@
 import type { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/site';
-import { DOCS_INDEX } from '@/lib/docs';
+import { listAllSlugs } from '@/lib/docs-content';
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const slugs = await listAllSlugs();
   return [
     {
       url: SITE_URL,
@@ -16,8 +17,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'weekly',
       priority: 0.8,
     },
-    ...DOCS_INDEX.map((doc) => ({
-      url: `${SITE_URL}/docs/${doc.slug}`,
+    ...slugs.map((slug) => ({
+      url: `${SITE_URL}/docs/${slug}`,
       lastModified: new Date(),
       changeFrequency: 'monthly' as const,
       priority: 0.6,

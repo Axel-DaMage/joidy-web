@@ -1,77 +1,26 @@
 import { MDXRemote } from 'next-mdx-remote/rsc';
 import { notFound } from 'next/navigation';
-import { readFile, readdir } from 'node:fs/promises';
-import path from 'node:path';
-import matter from 'gray-matter';
 import Link from 'next/link';
-import rehypeSlug from 'rehype-slug';
 import GithubSlugger from 'github-slugger';
 import { isValidElement, type ComponentPropsWithoutRef, type ReactNode } from 'react';
-import { DOCS_INDEX } from '@/lib/docs';
-
-const DOCS_DIR = path.join(process.cwd(), 'docs');
-
-// Canonical doc slugs: one or more lowercase segments of letters, digits and dashes.
-const SLUG_PATTERN = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/;
-
-// All docs are known at build time; unknown slugs must 404 without touching fs.
-export const dynamicParams = false;
+import remarkGfm from 'remark-gfm';
+import rehypeSlug from 'rehype-slug';
+import esDict from '@/i18n/es.json';
+import enDict from '@/i18n/en.json';
+import {
+  getDoc,
+  getRequestLang,
+  listAllSlugs,
+  listDocs,
+  type DocNavItem,
+} from '@/lib/docs-content';
+import type { Lang } from '@/types';
 
 interface DocPageProps {
   params: Promise<{ slug?: string[] }>;
 }
 
-interface DocFrontmatter {
-  title?: string;
-  description?: string;
-}
-
-// Derive a human-readable title from the slug for docs that omit one in their
-// frontmatter (`getting-started` -> "Getting Started").
-function titleFromSlug(slug: string): string {
-  const segment = slug.split('/').pop() ?? slug;
-  return segment
-    .split('-')
-    .map(word => (word ? word[0].toUpperCase() + word.slice(1) : word))
-    .join(' ');
-}
-
-async function getDocContent(slug: string) {
-  // Reject anything outside the canonical slug shape (blocks `..`, `%2e`, etc.)
-  if (!SLUG_PATTERN.test(slug)) {
-    return null;
-  }
-
-  const filePath = path.resolve(DOCS_DIR, `${slug}.mdx`);
-
-  // Defense-in-depth: the resolved path must stay inside DOCS_DIR.
-  if (!filePath.startsWith(`${DOCS_DIR}${path.sep}`)) {
-    return null;
-  }
-
-  let fileContent: string;
-  try {
-    fileContent = await readFile(filePath, 'utf-8');
-  } catch (error) {
-    // A missing file is just an unknown doc; anything else is a real failure.
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return null;
-    }
-    throw error;
-  }
-
-  const { data, content } = matter(fileContent);
-  const frontmatter = data as DocFrontmatter;
-
-  return {
-    content,
-    // A doc without a frontmatter title falls back to the slug-derived one so
-    // "undefined" can never reach the rendered heading or the page metadata.
-    title: typeof frontmatter.title === 'string' ? frontmatter.title : titleFromSlug(slug),
-    description:
-      typeof frontmatter.description === 'string' ? frontmatter.description : undefined,
-  };
-}
+const dicts = { es: esDict, en: enDict } as const;
 
 interface TocItem {
   depth: number;
@@ -114,42 +63,30 @@ function extractToc(content: string): TocItem[] {
 }
 
 export async function generateStaticParams() {
-  // Register every .mdx file under docs/ so new docs are picked up automatically.
-  // `index.mdx` is intentionally skipped: /docs renders the index page below.
-  const docParams = (await readdir(DOCS_DIR))
-    .filter(file => file.endsWith('.mdx'))
-    .map(file => file.replace(/\.mdx$/, ''))
-    .filter(slug => slug !== 'index' && SLUG_PATTERN.test(slug))
-    .map(slug => ({ slug: [slug] }));
-
-  docParams.push({ slug: [] }); // index page
-  return docParams;
+  // Every slug that exists in any language/root; `index` is the /docs
+  // landing rendered when no slug is present.
+  const slugs = await listAllSlugs();
+  return [
+    ...slugs.map((slug) => ({ slug: slug.split('/') })),
+    { slug: [] },
+  ];
 }
 
 export async function generateMetadata({ params }: DocPageProps) {
-  const resolvedParams = await params;
+  const [lang, resolvedParams] = await Promise.all([getRequestLang(), params]);
   const slugArray = resolvedParams.slug || [];
-  
-  if (slugArray.length === 0) {
-    return {
-      title: { absolute: 'Documentation - Joidy Docs' },
-      description: 'Complete guide to installing, configuring, and using Joidy.',
-      alternates: { canonical: '/docs' },
-    };
-  }
-  
-  const slug = slugArray.join('/');
-  const doc = await getDocContent(slug);
-  
+  const slug = slugArray.length === 0 ? 'index' : slugArray.join('/');
+  const doc = await getDoc(slug, lang);
+
   if (!doc) {
     return { title: { absolute: 'Not Found - Joidy Docs' } };
   }
-  
+
+  const canonical = slug === 'index' ? '/docs' : `/docs/${slug}`;
   return {
     title: { absolute: `${doc.title} - Joidy Docs` },
-    // Omit the description entirely when the doc does not declare one.
     ...(doc.description ? { description: doc.description } : {}),
-    alternates: { canonical: `/docs/${slug}` },
+    alternates: { canonical },
   };
 }
 
@@ -219,91 +156,51 @@ const mdxComponents = {
   }
 };
 
-export default async function DocPage({ params }: DocPageProps) {
-  const resolvedParams = await params;
-  const slugArray = resolvedParams.slug || [];
-  
-  // Index page - no slug
-  if (slugArray.length === 0) {
-    return (
-      <div className="max-w-4xl mx-auto px-6 md:px-10 py-10">
-        <header className="mb-12 pb-8 border-b border-[#1a1a1a]">
-          <h1 className="font-mono text-3xl md:text-4xl tracking-[0.1em] text-white mb-4">
-            Documentation
-          </h1>
-          <p className="text-[#888888] text-lg leading-relaxed max-w-2xl">
-            Complete guide to installing, configuring, and using Joidy.
-          </p>
-        </header>
-
-        <div className="space-y-4">
-          {DOCS_INDEX.map((doc) => (
-            <Link
-              key={doc.slug}
-              href={`/docs/${doc.slug}`}
-              className="block p-6 bg-[#0a0a0a] border border-[#1a1a1a] hover:border-[#333333] hover:bg-[#111111] transition-all"
-            >
-              <h2 className="font-mono text-lg tracking-[0.05em] text-white mb-2 hover:text-[#10b981] transition-colors">
-                {doc.title}
-              </h2>
-              <p className="text-[#888888] text-sm leading-relaxed">
-                {doc.description}
-              </p>
-            </Link>
-          ))}
-        </div>
-
-        <div className="mt-12 pt-8 border-t border-[#1a1a1a]">
-          <h3 className="font-mono text-sm tracking-wider text-[#777777] uppercase mb-4">
-            Resources
-          </h3>
-          <div className="flex flex-wrap gap-3">
-            <Link
-              href="https://github.com/Axel-DaMage/joidy"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-mono text-xs tracking-wider text-[#888888] hover:text-white border border-[#1a1a1a] hover:border-[#333333] px-4 py-2 transition-all"
-            >
-              GitHub Repository
-            </Link>
-            <Link
-              href="https://github.com/Axel-DaMage/joidy/issues"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-mono text-xs tracking-wider text-[#888888] hover:text-white border border-[#1a1a1a] hover:border-[#333333] px-4 py-2 transition-all"
-            >
-              Report Issue
-            </Link>
-            <Link
-              href="https://github.com/Axel-DaMage/joidy/discussions"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-mono text-xs tracking-wider text-[#888888] hover:text-white border border-[#1a1a1a] hover:border-[#333333] px-4 py-2 transition-all"
-            >
-              Discussions
-            </Link>
-          </div>
-        </div>
+function GuidesIndex({ lang, items }: { lang: Lang; items: DocNavItem[] }) {
+  const t = dicts[lang].docs;
+  const guides = items.filter((i) => i.section === 'guides');
+  if (guides.length === 0) return null;
+  return (
+    <section className="mt-12 pt-8 border-t border-[#1a1a1a]">
+      <h2 className="font-mono text-sm tracking-wider text-[#777777] uppercase mb-4">
+        {t.guidesHeading}
+      </h2>
+      <div className="grid sm:grid-cols-2 gap-3">
+        {guides.map((g) => (
+          <Link
+            key={g.slug}
+            href={`/docs/${g.slug}`}
+            className="block p-4 bg-[#0a0a0a] border border-[#1a1a1a] hover:border-[#333333] hover:bg-[#111111] transition-colors"
+          >
+            <span className="font-mono text-sm tracking-wider text-white">
+              {g.title}
+            </span>
+          </Link>
+        ))}
       </div>
-    );
-  }
-  
-  // Doc page - has slug
-  const slug = slugArray.join('/');
-  const doc = await getDocContent(slug);
-  
+    </section>
+  );
+}
+
+export default async function DocPage({ params }: DocPageProps) {
+  const [lang, resolvedParams] = await Promise.all([getRequestLang(), params]);
+  const t = dicts[lang].docs;
+  const slugArray = resolvedParams.slug || [];
+  const slug = slugArray.length === 0 ? 'index' : slugArray.join('/');
+
+  const doc = await getDoc(slug, lang);
   if (!doc) {
     notFound();
   }
-  
+
+  const navItems = await listDocs(lang);
   const toc = extractToc(doc.content);
-  const docIndex = DOCS_INDEX.findIndex((entry) => entry.slug === slug);
-  const prevDoc = docIndex > 0 ? DOCS_INDEX[docIndex - 1] : null;
+  const isIndex = slug === 'index';
+  const docIndex = isIndex ? -1 : navItems.findIndex((entry) => entry.slug === slug);
+  const prevDoc = docIndex > 0 ? navItems[docIndex - 1] : null;
   const nextDoc =
-    docIndex >= 0 && docIndex < DOCS_INDEX.length - 1
-      ? DOCS_INDEX[docIndex + 1]
-      : null;
-  
+    docIndex >= 0 && docIndex < navItems.length - 1 ? navItems[docIndex + 1] : null;
+
   return (
     <article className="prose max-w-none">
       <header className="mb-8 pb-6 border-b border-[#1a1a1a]">
@@ -319,7 +216,7 @@ export default async function DocPage({ params }: DocPageProps) {
       {toc.length >= 4 && (
         <nav className="not-prose mb-10 rounded-lg border border-[#1a1a1a] bg-[#0a0a0a] p-5">
           <h2 className="font-mono text-[10px] tracking-widest text-[#555555] uppercase mb-3">
-            On this page
+            {t.onThisPage}
           </h2>
           <ul className="space-y-1.5">
             {toc.map((item) => (
@@ -342,9 +239,15 @@ export default async function DocPage({ params }: DocPageProps) {
           in MDX prose are silently stripped. See the docs-authoring note in AGENTS.md. */}
       <MDXRemote
         source={doc.content}
-        options={{ mdxOptions: { rehypePlugins: [rehypeSlug] } }}
+        options={{
+          mdxOptions: {
+            remarkPlugins: [remarkGfm],
+            rehypePlugins: [rehypeSlug],
+          },
+        }}
         components={mdxComponents}
       />
+      {isIndex && <GuidesIndex lang={lang} items={navItems} />}
       {(prevDoc || nextDoc) && (
         <nav className="not-prose mt-12 pt-6 border-t border-[#1a1a1a] flex items-center justify-between gap-4">
           {prevDoc ? (

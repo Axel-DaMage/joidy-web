@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { useRouter } from 'next/navigation';
 import type { Lang, Dict } from '@/types';
 import es from './es.json';
 import en from './en.json';
@@ -127,6 +128,7 @@ export function I18nProvider({
     }
   }, []);
 
+  const router = useRouter();
   const setLang = useCallback((l: Lang) => {
     memoryLang = l;
     // Write the cookie first so the next request/SSR already renders `l`.
@@ -137,7 +139,10 @@ export function I18nProvider({
       // Storage unavailable — keep the cookie + in-memory values only.
     }
     listeners.forEach((cb) => cb());
-  }, []);
+    // Server-rendered content (docs MDX, metadata) reads the cookie — refresh
+    // so it re-renders in the new language.
+    router.refresh();
+  }, [router]);
 
   return (
     <I18nContext.Provider value={{ lang, setLang, t: dicts[lang] }}>
