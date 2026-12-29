@@ -7,81 +7,97 @@ import { useI18n } from "@/i18n";
 
 type LocalText = { es: string; en: string };
 
-// Real 1920x1080 captures from a seeded Joidy v2.5.0 instance — swap the src
-// values only when refreshing; the manifest is the single source of truth.
+// Real 1920x1080 captures from a seeded Joidy v2.5.0 instance — ordered so
+// dark/light themes alternate down the deck. Swap srcs only when refreshing;
+// the manifest is the single source of truth.
 const SHOTS: { src: string; alt: LocalText; caption: LocalText }[] = [
   {
     src: "/screenshots/joidy-shot-01.png",
     alt: {
-      es: "Panel principal de Joidy con nivel, XP y metas",
-      en: "Joidy main dashboard with level, XP and goals",
+      es: "Panel principal de Joidy con nivel 89, XP y racha de 39 días",
+      en: "Joidy dashboard with level 89, XP and a 39-day streak",
     },
     caption: { es: "Dashboard", en: "Dashboard" },
   },
   {
     src: "/screenshots/joidy-shot-02.png",
     alt: {
-      es: "Vista de notas y base de conocimiento",
-      en: "Notes and knowledge base view",
+      es: "Notas y base de conocimiento de Joidy en tema claro",
+      en: "Joidy notes and knowledge base in light theme",
     },
     caption: { es: "Notas", en: "Notes" },
   },
   {
     src: "/screenshots/joidy-shot-03.png",
     alt: {
-      es: "Metas activas con barras de progreso",
-      en: "Active goals with progress bars",
+      es: "Metas activas de Joidy con progreso y próximos 7 días",
+      en: "Joidy active goals with progress and next 7 days",
     },
     caption: { es: "Metas", en: "Goals" },
   },
   {
     src: "/screenshots/joidy-shot-04.png",
     alt: {
-      es: "Analítica de consistencia y XP de Joidy",
-      en: "Joidy consistency and XP analytics",
+      es: "Analítica de consistencia: heatmap, rachas y XP semanal",
+      en: "Consistency analytics: heatmap, streaks and weekly XP",
     },
     caption: { es: "Analítica", en: "Analytics" },
   },
   {
     src: "/screenshots/joidy-shot-05.png",
     alt: {
-      es: "Grafo de conocimiento entre notas",
-      en: "Knowledge graph between notes",
+      es: "Grafo de conocimiento conectando notas y etiquetas",
+      en: "Knowledge graph linking notes and tags",
     },
     caption: { es: "Grafo", en: "Graph" },
   },
   {
-    src: "/screenshots/joidy-shot-06.png",
+    src: "/screenshots/joidy-shot-07.png",
     alt: {
-      es: "Rachas diarias de Joidy en tema claro",
-      en: "Joidy daily streaks in light theme",
+      es: "Rachas diarias de Joidy con check-ins de la semana",
+      en: "Joidy daily streaks with the week's check-ins",
     },
     caption: { es: "Rachas", en: "Streaks" },
+  },
+  {
+    src: "/screenshots/joidy-shot-06.png",
+    alt: {
+      es: "Sesiones de enfoque con temporizador pomodoro",
+      en: "Focus sessions with pomodoro timer",
+    },
+    caption: { es: "Enfoque", en: "Focus" },
   },
 ];
 
 const UI = {
-  expand: { es: "Ampliar captura", en: "Expand screenshot" },
-  close: { es: "Cerrar", en: "Close" },
+  prev: { es: "Anterior", en: "Previous" },
+  next: { es: "Siguiente", en: "Next" },
 } satisfies Record<string, LocalText>;
 
 const COUNT = SHOTS.length;
-const AUTO_ADVANCE_MS = 3200;
+const AUTO_ADVANCE_MS = 2400;
 
-// offset = distance ahead of the active card (0 = front hero).
-function poseFor(offset: number) {
-  if (offset === 0)
-    return { x: "0%", y: 0, scale: 1, opacity: 1, zIndex: 30 };
-  if (offset === 1)
-    return { x: "16%", y: 10, scale: 0.85, opacity: 0.55, zIndex: 20 };
-  if (offset === 2)
-    return { x: "-16%", y: 20, scale: 0.72, opacity: 0.3, zIndex: 10 };
-  if (offset === COUNT - 1)
-    // Leaving the front: drift toward the viewer and fade out.
-    return { x: "0%", y: -12, scale: 1.18, opacity: 0, zIndex: 40 };
-  // Queued at the back, waiting to fade in.
-  return { x: "0%", y: 30, scale: 0.6, opacity: 0, zIndex: 5 };
+// offset = distance ahead of the front card (0 = front of the deck).
+// Cards behind recede in x/y/z with a slight rotateY so the stack reads as
+// 3D; offsets >= 5 sit fully hidden at the bottom of the deck.
+function deckPose(offset: number) {
+  switch (offset) {
+    case 0:
+      return { x: "0%", y: "0%", z: 0, rotateY: 0, scale: 1, opacity: 1 };
+    case 1:
+      return { x: "3.5%", y: "4%", z: -100, rotateY: -6, scale: 0.95, opacity: 0.85 };
+    case 2:
+      return { x: "7%", y: "8%", z: -200, rotateY: -11, scale: 0.9, opacity: 0.6 };
+    case 3:
+      return { x: "10.5%", y: "12%", z: -300, rotateY: -16, scale: 0.85, opacity: 0.35 };
+    case 4:
+      return { x: "14%", y: "16%", z: -400, rotateY: -20, scale: 0.8, opacity: 0.15 };
+    default:
+      return { x: "18%", y: "22%", z: -500, rotateY: -24, scale: 0.75, opacity: 0 };
+  }
 }
+
+const EASE: [number, number, number, number] = [0.32, 0.72, 0, 1];
 
 export function ScreenshotCarousel() {
   const { lang } = useI18n();
@@ -89,12 +105,11 @@ export function ScreenshotCarousel() {
   const [step, setStep] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [inView, setInView] = useState(true);
-  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const closeRef = useRef<HTMLButtonElement>(null);
 
   const offsetFor = (index: number) => (index - step + COUNT) % COUNT;
+  const isExpanded = expanded !== null;
 
   useEffect(() => {
     const node = rootRef.current;
@@ -108,131 +123,137 @@ export function ScreenshotCarousel() {
   }, []);
 
   useEffect(() => {
-    if (reducedMotion || hovered || !inView || openIndex !== null) return;
-    const id = setInterval(() => setStep((s) => s + 1), AUTO_ADVANCE_MS);
+    if (reducedMotion || hovered || !inView || isExpanded) return;
+    const id = setInterval(() => setStep((s) => (s + 1) % COUNT), AUTO_ADVANCE_MS);
     return () => clearInterval(id);
-  }, [reducedMotion, hovered, inView, openIndex]);
+  }, [reducedMotion, hovered, inView, isExpanded]);
 
   useEffect(() => {
-    if (openIndex === null) return;
-    const { documentElement: el } = document;
-    const trigger = cardRefs.current[openIndex];
-    const previous = el.style.overflow;
-    el.style.overflow = "hidden";
-    closeRef.current?.focus();
+    if (expanded === null) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpenIndex(null);
+      if (e.key === "Escape") setExpanded(null);
     };
     window.addEventListener("keydown", onKey);
-    return () => {
-      el.style.overflow = previous;
-      window.removeEventListener("keydown", onKey);
-      trigger?.focus();
-    };
-  }, [openIndex]);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [expanded]);
 
   return (
     <div
       ref={rootRef}
-      className="relative w-full h-[230px] sm:h-[300px] md:h-[340px]"
+      className="relative w-full"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      {SHOTS.map((shot, i) => {
-        const offset = offsetFor(i);
-        const pose = poseFor(offset);
-        // offset >= 3 covers the exiting card (COUNT - 1) and the back queue.
-        const hidden = offset >= 3;
-        return (
-          <div
-            key={shot.src}
-            className="absolute inset-0 flex items-center justify-center pointer-events-none"
-            style={{ zIndex: pose.zIndex }}
-          >
-            <m.button
-              ref={(el) => {
-                cardRefs.current[i] = el;
-              }}
-              type="button"
-              onClick={() => setOpenIndex(i)}
-              animate={{
-                x: pose.x,
-                y: pose.y,
-                scale: pose.scale,
-                opacity: pose.opacity,
-              }}
-              whileHover={{
-                y: pose.y - 8,
-                opacity: Math.min(pose.opacity + 0.4, 1),
-                scale: pose.scale + 0.03,
-              }}
-              transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-              aria-hidden={hidden || undefined}
-              tabIndex={hidden ? -1 : 0}
-              aria-label={`${UI.expand[lang]}: ${shot.alt[lang]}`}
-              className={`${hidden ? "pointer-events-none" : "pointer-events-auto"} relative w-[80%] sm:w-[64%] max-w-[560px] aspect-video overflow-hidden bg-[#050505] border border-[#1a1a1a] hover:border-[#333333] text-left focus-visible:outline-2 focus-visible:outline-[#00FFFF] focus-visible:outline-offset-4`}
+      <div
+        className={`relative w-full transition-[height] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isExpanded
+            ? "h-[330px] sm:h-[440px] md:h-[540px] lg:h-[660px]"
+            : "h-[250px] sm:h-[330px] md:h-[390px] lg:h-[420px]"
+        }`}
+      >
+        {SHOTS.map((shot, i) => {
+          const offset = offsetFor(i);
+          const pose = deckPose(offset);
+          const dimmed = isExpanded ? 0 : pose.opacity;
+          const interactive = !isExpanded && offset <= 3;
+          return (
+            <div
+              key={shot.src}
+              className="absolute inset-0 flex items-center justify-center pointer-events-none [perspective:1300px]"
+              style={{ zIndex: COUNT - offset }}
             >
-              <Image
-                src={shot.src}
-                alt=""
-                width={1920}
-                height={1080}
-                sizes="(max-width: 640px) 80vw, 560px"
-                className="h-auto w-full"
-              />
-              <span className="absolute bottom-0 inset-x-0 px-3 py-1.5 bg-black/60 backdrop-blur-sm font-mono text-[10px] tracking-widest uppercase text-[#888888]">
-                {shot.caption[lang]}
-              </span>
-            </m.button>
-          </div>
-        );
-      })}
-
-      <AnimatePresence>
-        {openIndex !== null && (
-          <m.div
-            role="dialog"
-            aria-modal="true"
-            aria-label={SHOTS[openIndex].alt[lang]}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
-            onClick={() => setOpenIndex(null)}
-          >
-            <m.figure
-              className="relative w-[min(92vw,1100px)]"
-              initial={{ scale: 0.85, opacity: 0, y: 24 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 16 }}
-              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <Image
-                src={SHOTS[openIndex].src}
-                alt={SHOTS[openIndex].alt[lang]}
-                width={1920}
-                height={1080}
-                sizes="min(92vw, 1100px)"
-                className="h-auto w-full border border-[#333333] bg-[#050505]"
-              />
-              <figcaption className="mt-3 font-mono text-[10px] tracking-widest uppercase text-[#555555] text-center">
-                {SHOTS[openIndex].caption[lang]}
-              </figcaption>
-              <button
-                ref={closeRef}
+              <m.button
                 type="button"
-                onClick={() => setOpenIndex(null)}
-                aria-label={UI.close[lang]}
-                className="absolute -top-3 -right-3 w-8 h-8 flex items-center justify-center bg-[#0a0a0a] border border-[#333333] text-[#888888] hover:text-white hover:border-[#555555] font-mono text-sm focus-visible:outline-2 focus-visible:outline-[#00FFFF] focus-visible:outline-offset-2"
+                onClick={() => setExpanded((cur) => (cur === i ? null : i))}
+                animate={{
+                  x: pose.x,
+                  y: pose.y,
+                  z: pose.z,
+                  rotateY: pose.rotateY,
+                  scale: pose.scale,
+                  opacity: dimmed,
+                }}
+                transition={{ duration: 0.6, ease: EASE }}
+                aria-hidden={!interactive || undefined}
+                tabIndex={interactive ? 0 : -1}
+                aria-label={shot.alt[lang]}
+                className={`${interactive ? "pointer-events-auto" : "pointer-events-none"} relative w-[88%] sm:w-[72%] md:w-[76%] lg:w-[80%] max-w-[640px] aspect-video overflow-hidden bg-[#050505] border border-[#1a1a1a] hover:border-[#3a3a3a] text-left focus-visible:outline-2 focus-visible:outline-[#00FFFF] focus-visible:outline-offset-4 [transition-property:translate,border-color] duration-300 hover:-translate-y-2`}
               >
-                ×
-              </button>
+                <Image
+                  src={shot.src}
+                  alt=""
+                  width={1920}
+                  height={1080}
+                  sizes="(max-width: 640px) 84vw, (max-width: 768px) 68vw, 620px"
+                  className="h-auto w-full"
+                />
+                {offset === 0 && (
+                  <span className="absolute bottom-0 inset-x-0 px-3 py-1.5 bg-black/60 font-mono text-[10px] tracking-widest uppercase text-[#888888]">
+                    {shot.caption[lang]}
+                  </span>
+                )}
+              </m.button>
+            </div>
+          );
+        })}
+
+        <AnimatePresence>
+          {expanded !== null && (
+            <m.figure
+              key="expanded-shot"
+              aria-label={SHOTS[expanded].alt[lang]}
+              className="absolute inset-0 z-40 flex flex-col items-center justify-center"
+              initial={{ opacity: 0, scale: 0.9, y: 24 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.93, y: 12 }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              onClick={() => setExpanded(null)}
+              onMouseLeave={() => setExpanded(null)}
+            >
+              <div className="relative w-[min(92vw,1020px)] aspect-video overflow-hidden bg-[#050505] border border-[#2a2a2a] shadow-[0_40px_90px_-30px_rgba(0,0,0,0.9)]">
+                <Image
+                  src={SHOTS[expanded].src}
+                  alt={SHOTS[expanded].alt[lang]}
+                  width={1920}
+                  height={1080}
+                  sizes="min(92vw, 1020px)"
+                  className="h-auto w-full"
+                />
+                <span className="absolute bottom-0 inset-x-0 px-4 py-2 bg-black/70 font-mono text-[10px] tracking-widest uppercase text-[#aaaaaa]">
+                  {SHOTS[expanded].caption[lang]}
+                </span>
+              </div>
+              <figcaption className="mt-3 font-mono text-[10px] tracking-widest uppercase text-[#555555]">
+                {expanded + 1} / {COUNT}
+              </figcaption>
             </m.figure>
-          </m.div>
-        )}
-      </AnimatePresence>
+          )}
+        </AnimatePresence>
+      </div>
+
+      <div className="mt-5 flex items-center justify-center gap-4">
+        <button
+          type="button"
+          onClick={() => setStep((s) => (s - 1 + COUNT) % COUNT)}
+          disabled={isExpanded}
+          aria-label={UI.prev[lang]}
+          className="w-8 h-8 flex items-center justify-center border border-[#1a1a1a] text-[#666666] hover:text-white hover:border-[#444444] disabled:opacity-30 font-mono text-sm transition-colors focus-visible:outline-2 focus-visible:outline-[#00FFFF] focus-visible:outline-offset-2"
+        >
+          ‹
+        </button>
+        <span className="font-mono text-[10px] tracking-widest text-[#555555] tabular-nums">
+          {step + 1} / {COUNT}
+        </span>
+        <button
+          type="button"
+          onClick={() => setStep((s) => (s + 1) % COUNT)}
+          disabled={isExpanded}
+          aria-label={UI.next[lang]}
+          className="w-8 h-8 flex items-center justify-center border border-[#1a1a1a] text-[#666666] hover:text-white hover:border-[#444444] disabled:opacity-30 font-mono text-sm transition-colors focus-visible:outline-2 focus-visible:outline-[#00FFFF] focus-visible:outline-offset-2"
+        >
+          ›
+        </button>
+      </div>
     </div>
   );
 }
