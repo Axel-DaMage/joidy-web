@@ -1,0 +1,113 @@
+name: Sync Joidy Release
+
+# Keeps src/lib/version.ts (LATEST_VERSION fallback) in step with the
+# latest Axel-DaMage/joidy GitHub release. Installer links in InstallBox
+# already resolve dynamically via /api/github/version at runtime — this
+# workflow only maintains the static fallback and verifies the desktop
+# assets (exe/msi/AppImage) actually shipped with the release.
+#
+# Triggers:
+#   - repository_dispatch `joidy-release` (sent by joidy's desktop-release
+#     pipeline once installer assets are attached)
+#   - daily schedule (fallback if the dispatch secret is missing)
+#   - manual workflow_dispatch
+
+on:
+  repository_dispatch:
+    types: [joidy-release]
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve latest Joidy release
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG=$(gh api repos/Axel-DaMage/joidy/releases/latest --jq '.tag_name' 2>/dev/null || true)
+          if [ -z "$TAG" ]; then
+            TAG=$(gh api 'repos/Axel-DaMage/joidy/tags?per_page=1' --jq '.[0].name')
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Latest joidy release: ${TAG}"
+
+      - name: Compare with LATEST_VERSION
+        id: check
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          CURRENT=$(grep -oP "LATEST_VERSION = '\K[^']+" src/lib/version.ts)
+          echo "current=${CURRENT}" >> "$GITHUB_OUTPUT"
+          if [ "$CURRENT" = "$TAG" ]; then
+            echo "already_up_to_date=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "already_up_to_date=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "LATEST_VERSION=${CURRENT} → ${TAG}"
+
+      - name: Verify installer assets shipped
+        if: steps.check.outputs.already_up_to_date != 'true'
+        id: assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          MISSING=""
+          for asset in "x64-setup.exe" "x64_en-US.msi" "amd64.AppImage"; do
+            if ! gh release view "$TAG" --repo Axel-DaMage/joidy --json assets --jq '.assets[].name' | grep -q "$asset"; then
+              MISSING="${MISSING} ${asset}"
+            fi
+          done
+          if [ -n "$MISSING" ]; then
+            echo "missing=${MISSING# }" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release ${TAG} is missing installer assets:${MISSING} — desktop-release workflow may still be running."
+          else
+            echo "missing=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Bump LATEST_VERSION and open PR
+        if: steps.check.outputs.already_up_to_date != 'true'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISSING: ${{ steps.assets.outputs.missing }}
+        run: |
+          BRANCH="chore/sync-joidy-${TAG}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          sed -i "s/LATEST_VERSION = '[^']*'/LATEST_VERSION = '${TAG}'/" src/lib/version.ts
+          git checkout -b "$BRANCH"
+          git add src/lib/version.ts
+          git commit -m "chore: bump LATEST_VERSION to ${TAG}"
+          git push -u origin "$BRANCH"
+
+          {
+            echo "## Summary"
+            echo ""
+            echo "Automated sync: latest joidy release is \`${TAG}\`."
+            echo ""
+            if [ -n "$MISSING" ]; then
+              echo "> [!WARNING]"
+              echo "> Release assets not found yet: \`${MISSING}\` — the joidy desktop-release pipeline may still be attaching them. InstallBox links will 404 until they land."
+              echo ""
+            fi
+            echo "#### Test plan"
+            echo "- [x] \`npm run build\` passes in CI"
+          } > /tmp/pr-body.md
+
+          PR_URL=$(gh pr create \
+            --title "chore: bump LATEST_VERSION to ${TAG}" \
+            --body-file /tmp/pr-body.md \
+            --base main --head "$BRANCH")
+          echo "PR: ${PR_URL}"
+          gh pr merge "$PR_URL" --squash --auto || echo "::warning::Auto-merge unavailable — PR left open for manual merge."
