@@ -1,23 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type TouchEvent } from "react";
 import Image from "next/image";
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { useI18n } from "@/i18n";
 
 type LocalText = { es: string; en: string };
 
-// Real 1920x1080 captures from a seeded Joidy v2.5.0 instance — ordered so
-// dark/light themes alternate down the deck. Swap srcs only when refreshing;
-// the manifest is the single source of truth.
+// Real 1920x1080 captures from a seeded Joidy instance (dev-mode off — only
+// shipped features in the nav). Ordered so dark/light themes alternate.
+// Swap srcs only when refreshing; the manifest is the single source of truth.
 const SHOTS: { src: string; alt: LocalText; caption: LocalText }[] = [
   {
     src: "/screenshots/joidy-shot-01.png",
     alt: {
-      es: "Panel principal de Joidy con nivel 89, XP y racha de 39 días",
-      en: "Joidy dashboard with level 89, XP and a 39-day streak",
+      es: "Vista Hoy de Joidy: rachas del día, objetivo principal y captura rápida",
+      en: "Joidy Today view: daily streaks, main goal and quick capture",
     },
-    caption: { es: "Dashboard", en: "Dashboard" },
+    caption: { es: "Hoy", en: "Today" },
   },
   {
     src: "/screenshots/joidy-shot-02.png",
@@ -44,14 +44,6 @@ const SHOTS: { src: string; alt: LocalText; caption: LocalText }[] = [
     caption: { es: "Analítica", en: "Analytics" },
   },
   {
-    src: "/screenshots/joidy-shot-05.png",
-    alt: {
-      es: "Grafo de conocimiento conectando notas y etiquetas",
-      en: "Knowledge graph linking notes and tags",
-    },
-    caption: { es: "Grafo", en: "Graph" },
-  },
-  {
     src: "/screenshots/joidy-shot-07.png",
     alt: {
       es: "Rachas diarias de Joidy con check-ins de la semana",
@@ -62,10 +54,18 @@ const SHOTS: { src: string; alt: LocalText; caption: LocalText }[] = [
   {
     src: "/screenshots/joidy-shot-06.png",
     alt: {
-      es: "Sesiones de enfoque con temporizador pomodoro",
-      en: "Focus sessions with pomodoro timer",
+      es: "Time Hub de Joidy: temporizadores, alarmas y cronómetro",
+      en: "Joidy Time Hub: timers, alarms and stopwatch",
     },
-    caption: { es: "Enfoque", en: "Focus" },
+    caption: { es: "Tiempo", en: "Timers" },
+  },
+  {
+    src: "/screenshots/joidy-shot-05.png",
+    alt: {
+      es: "Panel principal de Joidy con nivel, XP y planta",
+      en: "Joidy main dashboard with level, XP and plant",
+    },
+    caption: { es: "Panel", en: "Dashboard" },
   },
 ];
 
@@ -75,41 +75,33 @@ const UI = {
 } satisfies Record<string, LocalText>;
 
 const COUNT = SHOTS.length;
-const AUTO_ADVANCE_MS = 2400;
+const AUTO_ADVANCE_MS = 3800;
+const SWIPE_PX = 60;
+const WHEEL_STEP = 60;
 
-// offset = distance ahead of the front card (0 = front of the deck).
-// Cards behind recede in x/y/z with a slight rotateY so the stack reads as
-// 3D; offsets >= 5 sit fully hidden at the bottom of the deck.
-function deckPose(offset: number) {
-  switch (offset) {
-    case 0:
-      return { x: "0%", y: "0%", z: 0, rotateY: 0, scale: 1, opacity: 1 };
-    case 1:
-      return { x: "3.5%", y: "4%", z: -100, rotateY: -6, scale: 0.95, opacity: 0.85 };
-    case 2:
-      return { x: "7%", y: "8%", z: -200, rotateY: -11, scale: 0.9, opacity: 0.6 };
-    case 3:
-      return { x: "10.5%", y: "12%", z: -300, rotateY: -16, scale: 0.85, opacity: 0.35 };
-    case 4:
-      return { x: "14%", y: "16%", z: -400, rotateY: -20, scale: 0.8, opacity: 0.15 };
-    default:
-      return { x: "18%", y: "22%", z: -500, rotateY: -24, scale: 0.75, opacity: 0 };
-  }
-}
-
-const EASE: [number, number, number, number] = [0.32, 0.72, 0, 1];
+const slideVariants = {
+  enter: (d: number) => ({ x: `${d * 100}%`, opacity: 0 }),
+  center: { x: "0%", opacity: 1 },
+  exit: (d: number) => ({ x: `${-d * 100}%`, opacity: 0 }),
+};
 
 export function ScreenshotCarousel() {
   const { lang } = useI18n();
   const reducedMotion = useReducedMotion();
-  const [step, setStep] = useState(0);
+  const [index, setIndex] = useState(0);
+  const [dir, setDir] = useState(1);
   const [hovered, setHovered] = useState(false);
   const [inView, setInView] = useState(true);
-  const [expanded, setExpanded] = useState<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const wheelAcc = useRef(0);
+  const wheelLock = useRef(0);
+  const touchX = useRef<number | null>(null);
 
-  const offsetFor = (index: number) => (index - step + COUNT) % COUNT;
-  const isExpanded = expanded !== null;
+  const go = useCallback((d: number) => {
+    setDir(d);
+    setIndex((i) => (i + d + COUNT) % COUNT);
+  }, []);
 
   useEffect(() => {
     const node = rootRef.current;
@@ -123,133 +115,119 @@ export function ScreenshotCarousel() {
   }, []);
 
   useEffect(() => {
-    if (reducedMotion || hovered || !inView || isExpanded) return;
-    const id = setInterval(() => setStep((s) => (s + 1) % COUNT), AUTO_ADVANCE_MS);
+    if (reducedMotion || hovered || !inView) return;
+    const id = setInterval(() => go(1), AUTO_ADVANCE_MS);
     return () => clearInterval(id);
-  }, [reducedMotion, hovered, inView, isExpanded]);
+  }, [reducedMotion, hovered, inView, go]);
 
+  // Mouse wheel over the stage cycles shots — the scroll *is* the control.
   useEffect(() => {
-    if (expanded === null) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setExpanded(null);
+    const el = stageRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const now = performance.now();
+      if (now < wheelLock.current) {
+        wheelAcc.current = 0;
+        return;
+      }
+      wheelAcc.current += e.deltaY;
+      if (Math.abs(wheelAcc.current) >= WHEEL_STEP) {
+        const d = wheelAcc.current > 0 ? 1 : -1;
+        wheelAcc.current = 0;
+        wheelLock.current = now + 450;
+        go(d);
+      }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [expanded]);
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [go]);
+
+  const onTouchStart = (e: TouchEvent) => {
+    touchX.current = e.touches[0].clientX;
+  };
+  const onTouchEnd = (e: TouchEvent) => {
+    if (touchX.current === null) return;
+    const dx = e.changedTouches[0].clientX - touchX.current;
+    touchX.current = null;
+    if (Math.abs(dx) >= SWIPE_PX) go(dx < 0 ? 1 : -1);
+  };
+
+  const shot = SHOTS[index];
 
   return (
     <div
       ref={rootRef}
-      className="relative w-full"
+      className="relative w-[min(94vw,980px)]"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
       <div
-        className={`relative w-full transition-[height] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          isExpanded
-            ? "h-[330px] sm:h-[440px] md:h-[540px] lg:h-[660px]"
-            : "h-[250px] sm:h-[330px] md:h-[390px] lg:h-[420px]"
-        }`}
+        ref={stageRef}
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
+        className="relative w-full aspect-video overflow-hidden bg-[#050505] border border-[#1a1a1a] select-none"
       >
-        {SHOTS.map((shot, i) => {
-          const offset = offsetFor(i);
-          const pose = deckPose(offset);
-          const dimmed = isExpanded ? 0 : pose.opacity;
-          const interactive = !isExpanded && offset <= 3;
-          return (
-            <div
-              key={shot.src}
-              className="absolute inset-0 flex items-center justify-center pointer-events-none [perspective:1300px]"
-              style={{ zIndex: COUNT - offset }}
-            >
-              <m.button
-                type="button"
-                onClick={() => setExpanded((cur) => (cur === i ? null : i))}
-                animate={{
-                  x: pose.x,
-                  y: pose.y,
-                  z: pose.z,
-                  rotateY: pose.rotateY,
-                  scale: pose.scale,
-                  opacity: dimmed,
-                }}
-                transition={{ duration: 0.6, ease: EASE }}
-                aria-hidden={!interactive || undefined}
-                tabIndex={interactive ? 0 : -1}
-                aria-label={shot.alt[lang]}
-                className={`${interactive ? "pointer-events-auto" : "pointer-events-none"} relative w-[88%] sm:w-[72%] md:w-[76%] lg:w-[80%] max-w-[640px] aspect-video overflow-hidden bg-[#050505] border border-[#1a1a1a] hover:border-[#3a3a3a] text-left focus-visible:outline-2 focus-visible:outline-[#00FFFF] focus-visible:outline-offset-4 [transition-property:translate,border-color] duration-300 hover:-translate-y-2`}
-              >
-                <Image
-                  src={shot.src}
-                  alt=""
-                  width={1920}
-                  height={1080}
-                  sizes="(max-width: 640px) 84vw, (max-width: 768px) 68vw, 620px"
-                  className="h-auto w-full"
-                />
-                {offset === 0 && (
-                  <span className="absolute bottom-0 inset-x-0 px-3 py-1.5 bg-black/60 font-mono text-[10px] tracking-widest uppercase text-[#888888]">
-                    {shot.caption[lang]}
-                  </span>
-                )}
-              </m.button>
-            </div>
-          );
-        })}
-
-        <AnimatePresence>
-          {expanded !== null && (
-            <m.figure
-              key="expanded-shot"
-              aria-label={SHOTS[expanded].alt[lang]}
-              className="absolute inset-0 z-40 flex flex-col items-center justify-center"
-              initial={{ opacity: 0, scale: 0.9, y: 24 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.93, y: 12 }}
-              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-              onClick={() => setExpanded(null)}
-              onMouseLeave={() => setExpanded(null)}
-            >
-              <div className="relative w-[min(92vw,1020px)] aspect-video overflow-hidden bg-[#050505] border border-[#2a2a2a] shadow-[0_40px_90px_-30px_rgba(0,0,0,0.9)]">
-                <Image
-                  src={SHOTS[expanded].src}
-                  alt={SHOTS[expanded].alt[lang]}
-                  width={1920}
-                  height={1080}
-                  sizes="min(92vw, 1020px)"
-                  className="h-auto w-full"
-                />
-                <span className="absolute bottom-0 inset-x-0 px-4 py-2 bg-black/70 font-mono text-[10px] tracking-widest uppercase text-[#aaaaaa]">
-                  {SHOTS[expanded].caption[lang]}
-                </span>
-              </div>
-              <figcaption className="mt-3 font-mono text-[10px] tracking-widest uppercase text-[#555555]">
-                {expanded + 1} / {COUNT}
-              </figcaption>
-            </m.figure>
-          )}
+        <AnimatePresence initial={false} custom={dir}>
+          <m.div
+            key={shot.src}
+            custom={dir}
+            variants={slideVariants}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ duration: 0.55, ease: [0.32, 0.72, 0, 1] }}
+            className="absolute inset-0"
+          >
+            <Image
+              src={shot.src}
+              alt={shot.alt[lang]}
+              fill
+              sizes="min(94vw, 980px)"
+              className="object-cover object-top"
+              priority={index === 0}
+            />
+            <span className="absolute bottom-0 inset-x-0 px-4 py-2.5 bg-gradient-to-t from-black/80 to-transparent font-mono text-[10px] tracking-widest uppercase text-[#aaaaaa] flex items-center justify-between gap-4">
+              <span className="truncate">{shot.caption[lang]}</span>
+              <span className="shrink-0 text-[#666666] tabular-nums">
+                {index + 1} / {COUNT}
+              </span>
+            </span>
+          </m.div>
         </AnimatePresence>
       </div>
 
-      <div className="mt-5 flex items-center justify-center gap-4">
+      <div className="mt-4 flex items-center justify-center gap-4">
         <button
           type="button"
-          onClick={() => setStep((s) => (s - 1 + COUNT) % COUNT)}
-          disabled={isExpanded}
+          onClick={() => go(-1)}
           aria-label={UI.prev[lang]}
-          className="w-8 h-8 flex items-center justify-center border border-[#1a1a1a] text-[#666666] hover:text-white hover:border-[#444444] disabled:opacity-30 font-mono text-sm transition-colors focus-visible:outline-2 focus-visible:outline-[#00FFFF] focus-visible:outline-offset-2"
+          className="w-8 h-8 flex items-center justify-center border border-[#1a1a1a] text-[#666666] hover:text-white hover:border-[#444444] font-mono text-sm transition-colors focus-visible:outline-2 focus-visible:outline-[#00FFFF] focus-visible:outline-offset-2"
         >
           ‹
         </button>
-        <span className="font-mono text-[10px] tracking-widest text-[#555555] tabular-nums">
-          {step + 1} / {COUNT}
-        </span>
+        <div className="flex items-center gap-1.5">
+          {SHOTS.map((s, i) => (
+            <button
+              key={s.src}
+              type="button"
+              aria-current={i === index}
+              aria-label={`${s.caption[lang]} — ${i + 1}/${COUNT}`}
+              onClick={() => {
+                setDir(i > index ? 1 : -1);
+                setIndex(i);
+              }}
+              className={`h-1 transition-all duration-300 ${
+                i === index ? "w-6 bg-[#00FFFF]" : "w-3 bg-[#2a2a2a] hover:bg-[#444444]"
+              }`}
+            />
+          ))}
+        </div>
         <button
           type="button"
-          onClick={() => setStep((s) => (s + 1) % COUNT)}
-          disabled={isExpanded}
+          onClick={() => go(1)}
           aria-label={UI.next[lang]}
-          className="w-8 h-8 flex items-center justify-center border border-[#1a1a1a] text-[#666666] hover:text-white hover:border-[#444444] disabled:opacity-30 font-mono text-sm transition-colors focus-visible:outline-2 focus-visible:outline-[#00FFFF] focus-visible:outline-offset-2"
+          className="w-8 h-8 flex items-center justify-center border border-[#1a1a1a] text-[#666666] hover:text-white hover:border-[#444444] font-mono text-sm transition-colors focus-visible:outline-2 focus-visible:outline-[#00FFFF] focus-visible:outline-offset-2"
         >
           ›
         </button>

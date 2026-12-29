@@ -68,7 +68,6 @@
     "title": "Míralo en Acción",
     "description": "Un comando para instalar, uno para lanzar. Joidy corre como una app web auto-hospedada en tu propio hardware — así se ve de verdad.",
     "terminalCaption": "joidy — el CLI que orquesta todo el stack",
-    "appCaption": "localhost:3000 — el dashboard web",
     "app": {
       "nav": ["Hoy", "Notas", "Metas", "Rachas", "Gmail", "Calendario", "Timers", "Analytics"],
       "stats": [
