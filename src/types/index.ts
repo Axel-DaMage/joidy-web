@@ -71,6 +71,9 @@ export interface Dict {
     copy: string;
     copied: string;
   };
+  install: {
+    detected: string;
+  };
   notFound: {
     title: string;
     description: string;

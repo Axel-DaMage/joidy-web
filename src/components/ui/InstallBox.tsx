@@ -35,11 +35,39 @@ const installMethods = [
   },
 ];
 
+type OsKind = "windows" | "macos" | "linux" | "other";
+
+function detectOs(): OsKind {
+  const ua = navigator.userAgent;
+  if (/Windows/i.test(ua)) return "windows";
+  if (/Android|iPhone|iPad|iPod/i.test(ua)) return "other";
+  if (/Mac OS X|Macintosh/i.test(ua)) return "macos";
+  if (/Linux|X11/i.test(ua)) return "linux";
+  return "other";
+}
+
+// Simplest native installer per OS: PS on Windows, brew on macOS,
+// the curl one-liner on Linux (covers all distros), docker as fallback.
+const osMethodId: Record<OsKind, string> = {
+  windows: "powershell",
+  macos: "brew",
+  linux: "curl",
+  other: "docker",
+};
+
 export function InstallBox({ className = "" }: { className?: string }) {
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState(installMethods[0]);
+  const [detectedId, setDetectedId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const id = osMethodId[detectOs()];
+    setDetectedId(id);
+    const method = installMethods.find((m) => m.id === id);
+    if (method) setActiveTab(method);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -80,12 +108,24 @@ export function InstallBox({ className = "" }: { className?: string }) {
           <button
             key={method.id}
             onClick={() => setActiveTab(method)}
+            title={method.id === detectedId ? t.install.detected : undefined}
+            aria-label={
+              method.id === detectedId
+                ? `${method.label} — ${t.install.detected}`
+                : method.label
+            }
             className={`px-4 py-2.5 font-mono text-[10px] uppercase tracking-widest transition-colors whitespace-nowrap shrink-0 ${
               activeTab.id === method.id
                 ? "text-[#00FFFF] bg-white/5 border-b border-[#00FFFF]"
                 : "text-[#777777] hover:text-[#aaaaaa] hover:bg-white/5 border-b border-transparent"
             }`}
           >
+            {method.id === detectedId && (
+              <span
+                aria-hidden="true"
+                className="inline-block w-1 h-1 rounded-full bg-[#00FFFF] mr-1.5 align-middle"
+              />
+            )}
             {method.label}
           </button>
         ))}
