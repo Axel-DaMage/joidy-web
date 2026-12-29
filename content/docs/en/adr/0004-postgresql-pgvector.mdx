@@ -1,0 +1,54 @@
+---
+title: "ADR 004: PostgreSQL + pgvector as Primary Database"
+description: "Accepted"
+---
+## Status
+Accepted
+
+## Context
+As the project grew (embeddings, concurrent worker, push subscriptions, GitHub integration), SQLite's limitations became problematic:
+- No concurrent writes (worker + API compete)
+- sqlite-vec had limited performance for semantic search
+- No native support for JSON/Array types
+- pgvector-oriented Alembic migrations did not work correctly with SQLite
+
+Options considered:
+- **Keep SQLite + sqlite-vec**: Simple, but limited
+- **PostgreSQL + pgvector**: Robust, concurrent, native vector search
+- **MongoDB + Atlas Vector Search**: Flexible, but a different paradigm
+
+## Decision
+Use **PostgreSQL 16 with the pgvector extension** in all environments (development and production) via Docker. The `pgvector/pgvector:pg16` image provides PostgreSQL and the vector extension out of the box.
+
+### Rationale
+1. **Concurrency**: Full ACID support with concurrent writes
+2. **pgvector**: Efficient vector similarity search with HNSW index
+3. **Native JSON/Array**: Flexible types for schema evolution
+4. **Standard**: PostgreSQL is the most advanced relational database
+5. **Docker**: Easy to bring up via `docker compose`
+
+## Consequences
+
+### Positive
+- Concurrent writes without contention
+- Efficient vector search for embeddings
+- JSON/Array types for flexible fields
+- Alembic migrations work correctly
+
+### Negative
+- Requires a PostgreSQL process running (handled by Docker Compose)
+- Higher memory usage than SQLite
+- SQLite is still supported for CI tests, but migrations are pgvector-oriented
+
+## Notes
+- SQLite is kept as a fallback for CI (`DATABASE_URL=sqlite:////tmp/joidy-test.db`)
+- `api/database.py` detects SQLite and skips pgvector migrations
+- See ADR-002 (superceded) for the historical context of SQLite
+
+## References
+- [pgvector](https://github.com/pgvector/pgvector)
+- [PostgreSQL 16 Release Notes](https://www.postgresql.org/docs/16/release-16.html)
+- [pgvector/pgvector Docker image](https://hub.docker.com/r/pgvector/pgvector)
+
+---
+*Date: July 2026 — Supercedes ADR-002*

@@ -1,0 +1,52 @@
+---
+title: "ADR 002: SQLite + sqlite-vec for Development"
+description: "Superceded — The project now uses PostgreSQL 16 + pgvector in all environments (development and production) via Docker. See ADR-0004 and docker-compose.yml."
+---
+## Status
+**Superceded** — The project now uses PostgreSQL 16 + pgvector in all environments (development and production) via Docker. See [ADR-0004](/docs/adr/0004-postgresql-pgvector) and `docker-compose.yml`.
+
+## Context
+We need to choose the database for the project.
+
+Options considered:
+- **SQLite**: Embedded, simple, serverless
+- **PostgreSQL**: Robust, scalable
+- **MongoDB**: Flexible, JSON native
+
+## Decision
+Use **SQLite with the sqlite-vec extension** for development.
+
+### Rationale
+1. **Zero-config**: Requires no server, works out-of-the-box
+2. **Portability**: A single file for the entire database
+3. **sqlite-vec**: Vector embeddings for semantic search
+4. **Suitable for personal use**: Single-user load
+
+## Why It Was Superceded
+As the project grew (embeddings, concurrent worker, push subscriptions, GitHub integration), SQLite's limitations became problematic:
+- No concurrent writes (worker + API compete)
+- sqlite-vec had limited performance for semantic search
+- No native support for JSON/Array types
+- pgvector-oriented Alembic migrations did not work correctly
+
+The migration to PostgreSQL + pgvector is documented in [ADR-0004](/docs/adr/0004-postgresql-pgvector).
+
+## Consequences
+
+### Positive (historical)
+- Minimal configuration during the initial phases
+- Simple backup (file copy)
+- Works anywhere with Python
+
+### Negative (which motivated the migration)
+- Limited concurrency
+- Not ideal for multiple simultaneous users
+- sqlite-vec did not scale well with embedding volume
+
+## References
+- [sqlite-vec](https://github.com/asg017/sqlite-vec)
+- [SQLite vs PostgreSQL](https://sqlite.org/whentouse.html)
+- [pgvector](https://github.com/pgvector/pgvector)
+
+---
+*Date: May 2026 — Superceded July 2026*

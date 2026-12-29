@@ -1,0 +1,42 @@
+---
+title: "ADR 005: In-Memory Rate Limiting"
+description: "Accepted"
+---
+## Status
+Accepted
+
+## Context
+Joidy needs protection against API abuse (login brute force, upload spam, etc.). Being a single-user application typically deployed on a single host, the infrastructure is simple.
+
+Options considered:
+- **In-memory rate limiting**: Simple, no external dependencies
+- **Redis-based rate limiting**: Distributed, but adds complexity
+- **Nginx/Proxy rate limiting**: At the reverse proxy level, but not visible from the app
+
+## Decision
+Use **in-memory rate limiting** implemented in `api/middleware/rate_limit.py`.
+
+### Rationale
+1. **Simplicity**: No additional dependencies (does not require Redis)
+2. **Sufficient for a single user**: Expected load is low
+3. **FastAPI integration**: Native middleware, easy to configure
+4. **Visibility**: The app knows the rate limit state and can respond with 429 + headers
+
+## Consequences
+
+### Positive
+- No additional infrastructure
+- Easy to configure and test
+- 429 responses with standard headers (Retry-After)
+
+### Negative
+- Does not work correctly with multiple API instances (each instance has its own state)
+- State is lost when the container restarts
+- Not horizontally scalable without switching to a distributed solution
+
+## References
+- [FastAPI Rate Limiting](https://fastapi.tiangolo.com/tutorial/middleware/)
+- [RFC 6585 - 429 Too Many Requests](https://datatracker.ietf.org/doc/html/rfc6585)
+
+---
+*Date: June 2026*

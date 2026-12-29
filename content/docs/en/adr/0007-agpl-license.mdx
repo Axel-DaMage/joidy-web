@@ -1,0 +1,73 @@
+---
+title: "ADR 007: License Migration GPL-3.0-or-later → AGPL-3.0-or-later"
+description: "Accepted (maintainer decision recorded in #1396, 2026-11-20)"
+---
+## Status
+Accepted (maintainer decision recorded in [#1396](https://github.com/Axel-DaMage/joidy/issues/1396), 2026-11-20)
+
+## Context
+Joidy is a network application (FastAPI backend + web UI). Under GPL-3.0,
+a third party can fork it, modify it, and offer it as a hosted service
+without ever distributing the source code: GPL's copyleft only triggers
+on *conveyance* (distribution), not on network interaction.
+
+Options considered (evaluated in #1396):
+- **AGPL-3.0-or-later**: closes the SaaS/network loophole (§13 requires
+  offering the source code to remote users of modified versions). It is
+  the standard option for this threat model (Grafana, Nextcloud, etc.).
+- **Remain on GPL-3.0-or-later**: maximum permissiveness for
+  self-hosters; accepts that hosted forks may remain closed.
+
+## Decision
+Migrate the project to **AGPL-3.0-or-later**.
+
+### Rationale
+1. **Closes the SaaS loophole** for the community edition: modified
+   forks offered as a service must publish their source.
+2. **Preserves a future commercial/corporate licensing path**
+   (dual-licensing remains possible as long as the inbound terms allow
+   it — see #1385).
+3. **Early change**: there is no CLA today (only DCO, #1385) and the
+   project has a small number of contributors; the longer it is
+   deferred, the more consents a future change would require.
+
+## Consequences
+
+### Positive
+- Instances hosted by third parties must offer the source code of
+  their modifications to their users (AGPL §13).
+- Compatibility with GPLv3 preserved: AGPLv3 §13 / GPLv3 §13 allow
+  combining GPLv3 works with AGPLv3 — GPL-3.0-* dependencies remain
+  allowed in the SBOM policy.
+
+### Negative
+- Adoption friction: some corporate users self-exclude from
+  AGPL software.
+- Relicensing requires contributor consent: the DCO
+  (inbound = outbound, CONTRIBUTING.md) certifies that contributions
+  came in under the project's license at the time of contribution;
+  the project is overwhelmingly the maintainer's own work. This is
+  documented as a fact, not as legal advice.
+
+### Technical changes applied
+- `LICENSE` and per-service copies (`api/`, `ai-service/`, `frontend/`,
+  `worker/`) → canonical AGPL-3.0 text (gnu.org).
+- `LICENSES/AGPL-3.0-or-later.txt` added (SPDX text);
+  `LICENSES/GPL-3.0-or-later.txt` removed (no remaining references).
+- `REUSE.toml` (global annotation + `CODE_OF_CONDUCT.md`), `NOTICE`,
+  SPDX headers in files that carry them.
+- Metadata: `pyproject.toml` ×2, `aur/PKGBUILD` + `.SRCINFO`
+  (`AGPL3`), OCI label `org.opencontainers.image.licenses` in
+  `publish.yml`, README/COMMUNITY badges.
+- `scripts/check_licenses.py`: AGPL-3.0-* moves to ALLOWED (our own
+  license); AGPL-1.0* remains DENIED (incompatible); SSPL, GPL-1.0*,
+  GPL-2.0-only and the non-free families unchanged.
+
+## References
+- Decision issue: [#1396](https://github.com/Axel-DaMage/joidy/issues/1396)
+- DCO/inbound: [#1385](https://github.com/Axel-DaMage/joidy/issues/1385), `DCO`, `CONTRIBUTING.md`
+- [GNU AGPL-3.0](https://www.gnu.org/licenses/agpl-3.0.html)
+- [SPDX: AGPL-3.0-or-later](https://spdx.org/licenses/AGPL-3.0-or-later.html)
+
+---
+*Date: December 2026*

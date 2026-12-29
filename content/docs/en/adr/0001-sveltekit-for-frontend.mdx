@@ -1,0 +1,43 @@
+---
+title: "ADR 001: Use SvelteKit for the Frontend"
+description: "Accepted"
+---
+## Status
+Accepted
+
+## Context
+We need to choose a framework to build the Joidy user interface.
+
+Options considered:
+- **React + Next.js**: Popular, large ecosystem
+- **Vue + Nuxt**: Similar to our experience
+- **SvelteKit**: Performance-focused framework
+
+## Decision
+Use **SvelteKit**.
+
+### Rationale
+1. **Small bundle size**: Svelte compiles to vanilla JS with no runtime
+2. **Simple reactivity**: Built-in stores, no hooks complexity
+3. **Built-in SSR**: Excellent for SEO and First Contentful Paint
+4. **Hot Module Replacement**: Fast development with Vite
+5. **TypeScript**: Native support
+
+## Consequences
+
+### Positive
+- Better performance on mobile
+- Less boilerplate code
+- Gentle learning curve for JS developers
+
+### Negative
+- Smaller community than React
+- Fewer third-party components
+- Less mature plugin ecosystem
+
+## References
+- [SvelteKit Documentation](https://kit.svelte.dev)
+- [Framework benchmarks](https://krausest.github.io/js-framework-benchmark/)
+
+---
+*Date: May 2026*
