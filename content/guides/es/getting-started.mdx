@@ -1,0 +1,63 @@
+---
+title: Primeros pasos
+description: Pon Joidy en marcha en minutos.
+---
+
+# Primeros pasos
+
+## Requisitos
+
+- Docker y Docker Compose — u omite Docker por completo con la [aplicación de escritorio](/docs/installation#aplicación-de-escritorio)
+- 4GB+ de RAM
+- (Opcional) una clave de API de IA — Gemini es el proveedor principal; Ollama funciona totalmente en local sin clave en la nube
+
+## 1. Instalación
+
+**Una sola línea (Linux/macOS):**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Axel-DaMage/joidy/development/scripts/install.sh | bash
+```
+
+**Aplicación de escritorio (Linux/Windows):** descarga los binarios `Joidy_*` desde [GitHub Releases](https://github.com/Axel-DaMage/joidy/releases) — no necesitas Docker. Consulta [Instalación](/docs/installation).
+
+**Desde el código fuente:**
+
+```bash
+git clone https://github.com/Axel-DaMage/joidy.git
+cd joidy
+joidy up
+```
+
+`joidy up` genera todos los secretos en el primer arranque (`SECRET_KEY`, `INTERNAL_SECRET`, `INTERNAL_API_TOKEN`, `POSTGRES_PASSWORD`) e inicia el stack completo: frontend, API, servicio de IA, worker, el servidor en tiempo real yjs, PostgreSQL y el sidecar de copias de seguridad.
+
+## 2. Configuración
+
+La única variable que **debes** definir en `.env` es la ruta de tu vault de Obsidian:
+
+```bash
+OBSIDIAN_VAULT_PATH=/path/to/your/vault
+```
+
+Añade `GEMINI_API_KEY` (o la clave de cualquier otro proveedor) para habilitar las funciones de IA. Los usuarios de Ollama no necesitan clave — solo `OLLAMA_BASE_URL`.
+
+## 3. Primer arranque
+
+Abre `http://localhost:3000`. El asistente de configuración (`POST /config/setup`) crea tu `AUTH_PASSWORD` — solo es accesible desde loopback y aplica una política de contraseñas, y tras el primer inicio de sesión sigue un tour de onboarding guiado. El frontend se vincula a `127.0.0.1` por defecto; expón otras interfaces con `BIND_ADDR` si lo necesitas.
+
+- UI: `http://localhost:3000`
+- Documentación de la API (Swagger): `http://localhost:8000/docs`
+
+## Comandos útiles
+
+```bash
+joidy status      # stack health
+joidy doctor      # diagnose env/stack, report documented failure modes
+joidy logs        # tail service logs
+joidy backup      # manual pg_dump -Fc backup
+joidy down        # stop the stack
+```
+
+Si `3000`/`8000` están ocupados, `joidy up` recurre automáticamente al siguiente puerto (hasta 5 intentos) y escribe la elección en `.env`. `YJS_PORT` (colaboración, 8003) es fijo — configúralo tú mismo si entra en conflicto.
+
+Siguiente: [Configuración](/docs/configuration) para la referencia completa de variables, o [Funcionalidades](/docs/features) para ver lo que acabas de instalar.

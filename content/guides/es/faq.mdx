@@ -1,0 +1,63 @@
+---
+title: Preguntas frecuentes
+description: Preguntas frecuentes sobre ejecutar, licenciar y configurar Joidy.
+---
+
+# Preguntas frecuentes
+
+## ¿Joidy es gratis?
+
+Sí — Joidy es gratuito y de código abierto bajo la licencia **AGPL-3.0-or-later**. El desarrollo se financia a través de [GitHub Sponsors](https://github.com/sponsors/Axel-DaMage).
+
+## ¿Necesito una clave de API de IA?
+
+No. Las funciones principales funcionan sin ninguna clave. Los proveedores en la nube (Gemini, OpenAI, Anthropic, Cohere, OpenRouter) necesitan su propia clave; Ollama funciona totalmente en local con solo `OLLAMA_BASE_URL`. Consulta [Configuración](/docs/configuration).
+
+## ¿Necesito Obsidian?
+
+No. La integración con el vault es nativa pero opcional — la UI web funciona sin ella. Si la usas, define `OBSIDIAN_VAULT_PATH` y el worker sincroniza tus notas; `GIT_SYNC_*` además puede replicar el vault a un remoto git. Consulta [Integraciones](/docs/integrations).
+
+## ¿Dónde viven mis datos?
+
+Todo permanece en tu máquina: una base de datos PostgreSQL local dentro de un volumen de Docker, más tu vault de Obsidian. Sin nube, sin telemetría. Consulta [Seguridad](/docs/security).
+
+## ¿Hay una aplicación de escritorio?
+
+Sí — una app Tauri 2 (~10 MB) se publica como `.AppImage`/`.deb` (Linux) y `.exe`/`.msi` (Windows) en GitHub Releases. Incluye los servicios con una base de datos embebida, así que no hace falta Docker, y también puede conectarse a un servidor remoto vía `JOIDY_SERVER_URL`. Consulta [Instalación](/docs/installation).
+
+## ¿Puedo scriptear Joidy o controlarlo con un agente de IA?
+
+Sí — un CLI de Python nativo para agentes (instalable con `pipx`) refleja la API pública, emite `--json` y expone `joidy commands --json` para introspección. Todo lo que hace pasa por la misma API REST documentada en la [Referencia de la API](/docs/api-reference).
+
+## ¿Puedo compartir o coeditar notas?
+
+Sí — las notas admiten edición colaborativa en tiempo real (CRDTs de Yjs sobre el servicio WebSocket `yjs`) y enlaces públicos para compartir que se abren en `/shared/[token]` con roles y expiración opcional.
+
+## ¿Cómo actualizo Joidy?
+
+```bash
+joidy pull     # pulls images + source
+joidy restart
+```
+
+Las migraciones de la base de datos se ejecutan automáticamente al iniciar la API.
+
+## ¿Cómo funcionan las copias de seguridad?
+
+Un contenedor sidecar ejecuta `pg_dump -Fc` en una programación cron (`BACKUP_SCHEDULE`) hacia `data/backups/`, con retención diaria + semanal y cifrado opcional (`BACKUP_ENCRYPTION_KEY`). Manual: `joidy backup` / `joidy restore <file>`. Consulta [Operaciones](/docs/operations).
+
+## ¿Puedo acceder a Joidy desde otros dispositivos de mi red?
+
+El frontend se vincula a `127.0.0.1` por defecto. Define `BIND_ADDR` en `.env` para exponer otras interfaces, y revisa [Seguridad](/docs/security) antes de abrirlo más allá de loopback. Para una configuración de hosts separados (p. ej. colaboración en otro dominio) usa `PUBLIC_API_URL` / `PUBLIC_YJS_URL`.
+
+## ¿Puedo usarlo desde mi teléfono?
+
+Sí — Joidy es una PWA instalable con web-push, y el bot de Telegram captura notas, metas y check-ins de ánimo desde cualquier lugar. Consulta [Integraciones](/docs/integrations).
+
+## ¿Qué funciones siguen en desarrollo?
+
+Las páginas `/ai` (chat), `/graph`, `/skills`, `/focus`, `/strava`, `/spotify` y `/contactos` están dev-gated — sus backends están activos pero las UIs son beta. Todo lo del rail principal (`/today`, notas, metas, rachas, `/gmail`, `/calendar`, `/timers`, `/analytics`) está publicado.
+
+## Algo está roto — ¿dónde miro?
+
+Empieza por [Resolución de problemas](/docs/troubleshooting), luego `joidy doctor`, `joidy status` y `joidy logs`. Si sigue roto, abre un issue en [GitHub](https://github.com/Axel-DaMage/joidy/issues).

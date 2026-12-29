@@ -1,0 +1,62 @@
+---
+title: Operaciones
+description: Los CLIs de joidy, copias de seguridad, watchdog de inactividad, gestión de energía y monitorización.
+---
+
+# Operaciones
+
+## El CLI `joidy`
+
+```text
+joidy up        start the stack (port fallback for frontend/api, up to 5)
+joidy down      stop everything
+joidy sleep     stop heavy services (ai-service, worker), keep data
+joidy wake      resume a slept stack
+joidy restart   recreate containers (applies updated images)
+joidy update    pull latest images and recreate containers
+joidy pull      pull images + source without recreating
+joidy status    health overview
+joidy logs [svc] tail logs (all services or one)
+joidy idle enable|disable|status   idle watchdog control
+joidy backup    manual pg_dump backup
+joidy restore <file> [--force]     restore a dump
+joidy doctor [--json]              env/stack health + documented failure modes
+joidy help
+```
+
+### CLI de Python (agent-native)
+
+El CLI basado en Typer en `cli/` refleja la API pública dominio a dominio (`notes`, `goals`, `ritual`, `focus`, `integrations`, …). Cada comando admite `--json`, y `joidy commands --json` emite un manifiesto de comandos legible por máquina:
+
+```bash
+pipx install 'git+https://github.com/Axel-DaMage/joidy#subdirectory=cli'
+```
+
+## Copias de seguridad
+
+- Contenedor sidecar, habilitado por defecto con `joidy up`
+- Dumps comprimidos `pg_dump -Fc` en `data/backups/` (permisos 0600)
+- Programación: cron `BACKUP_SCHEDULE` en `USER_TIMEZONE` (por defecto `0 3 * * *`)
+- Retención: `BACKUP_RETENTION_DAYS=14` diarias + `BACKUP_RETENTION_WEEKS=4` semanales (`BACKUP_WEEKLY_DAY` elige el día de la semana)
+- Cifrado en reposo opcional vía `BACKUP_ENCRYPTION_KEY`; dump opcional al arranque vía `BACKUP_ON_START`
+- Verifica con `make backup-verify` — restauración round-trip en una base de datos desechable
+
+## Sincronización git del vault
+
+El worker puede replicar el vault a un remoto git — pull al arrancar, bucles periódicos de commit/push, estrategia de merge y una allowlist `GIT_SYNC_ALLOWED_HOSTS`. Se configura con el bloque de entorno `GIT_SYNC_*` y se opera mediante los endpoints `/vault/git/*`. Desactivada por defecto.
+
+## Watchdog de inactividad
+
+Duerme automáticamente el stack tras `JOIDY_IDLE_TIMEOUT` minutos sin actividad (15 por defecto). Hay una unidad de usuario systemd opcional (`scripts/joidy-idle-watchdog.service`) para configuraciones de wake-on-demand.
+
+## Gestión de energía (opt-in)
+
+`POWER_MANAGEMENT_ENABLED=true` compone `docker-compose.power.yml`, registra los endpoints `/system/power/*` y monta el socket de Docker — **acceso equivalente a root en el host**. Requiere el `DOCKER_GID` real. Deshabilitado por defecto; sin el flag el router no se registra.
+
+## Monitorización
+
+`docker-compose.monitoring.yml` añade Prometheus (:9090) + Grafana (:3001, `GRAFANA_ADMIN_PASSWORD`). Tanto api como worker exponen `/metrics`.
+
+## Migraciones
+
+Gestionadas por Alembic; se ejecutan automáticamente al iniciar la API, o manualmente con `make migrate`.
