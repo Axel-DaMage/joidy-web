@@ -177,16 +177,17 @@ export function DemoSection() {
           <TerminalWindow />
           <WindowCaption>{t.demo.terminalCaption}</WindowCaption>
         </m.div>
-
-        <m.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.6, delay: 0.15 }}
-        >
-          <ScreenshotCarousel />
-        </m.div>
       </div>
+
+      <m.div
+        initial={{ opacity: 0, y: 20 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true }}
+        transition={{ duration: 0.6, delay: 0.15 }}
+        className="mt-10 flex justify-center"
+      >
+        <ScreenshotCarousel />
+      </m.div>
     </Section>
   );
 }

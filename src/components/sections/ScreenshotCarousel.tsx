@@ -12,12 +12,12 @@ type LocalText = { es: string; en: string };
 // Swap srcs only when refreshing; the manifest is the single source of truth.
 const SHOTS: { src: string; alt: LocalText; caption: LocalText }[] = [
   {
-    src: "/screenshots/joidy-shot-01.png",
+    src: "/screenshots/joidy-shot-05.png",
     alt: {
-      es: "Vista Hoy de Joidy: rachas del día, objetivo principal y captura rápida",
-      en: "Joidy Today view: daily streaks, main goal and quick capture",
+      es: "Panel principal de Joidy con nivel, XP y planta",
+      en: "Joidy main dashboard with level, XP and plant",
     },
-    caption: { es: "Hoy", en: "Today" },
+    caption: { es: "Inicio", en: "Home" },
   },
   {
     src: "/screenshots/joidy-shot-02.png",
@@ -58,14 +58,6 @@ const SHOTS: { src: string; alt: LocalText; caption: LocalText }[] = [
       en: "Joidy Time Hub: timers, alarms and stopwatch",
     },
     caption: { es: "Tiempo", en: "Timers" },
-  },
-  {
-    src: "/screenshots/joidy-shot-05.png",
-    alt: {
-      es: "Panel principal de Joidy con nivel, XP y planta",
-      en: "Joidy main dashboard with level, XP and plant",
-    },
-    caption: { es: "Panel", en: "Dashboard" },
   },
 ];
 
