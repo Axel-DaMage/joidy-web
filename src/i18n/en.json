@@ -10,22 +10,22 @@
     "pillars": [
       { "title": "Notes → XP", "desc": "Every note, edit, and connection generates experience points. Your knowledge becomes a game." },
       { "title": "100% Private", "desc": "Self-hosted on your machine. Zero cloud, zero tracking. Your data never leaves your network." },
-      { "title": "Living Graph", "desc": "Automatic connections between notes, tags, and skills. Discover relationships you never knew existed." }
+      { "title": "Living Graph", "desc": "Automatic connections between notes and tags. Discover relationships you never knew existed." }
     ]
   },
   "problem": {
     "title": "The Problem",
     "before": [
-      { "text": "Scattered notes with zero connections between them" },
-      { "text": "No motivation to maintain the writing habit" },
-      { "text": "No visibility into your own learning progress" },
-      { "text": "Your data trapped in proprietary clouds" }
+      { "title": "Zero motivation", "text": "writing becomes a boring chore and you end up abandoning your daily notes." },
+      { "title": "Chaotic graphs", "text": "visualizations that look nice but end up as a giant ball of useless connections." },
+      { "title": "Zero privacy", "text": "your ideas feed private companies' AI or get trapped in subscription clouds." },
+      { "title": "High friction", "text": "you lose more time configuring plugins and templates than actually writing." }
     ],
     "after": [
-      { "text": "Every note automatically linked, classified, searchable by meaning" },
-      { "text": "XP, streaks, and plant evolution make note-taking a daily habit" },
-      { "text": "Real-time graph shows what you know and what you don't" },
-      { "text": "Your data stays on your machine. 100% yours, 100% private." }
+      { "title": "Real gamification", "text": "the XP system and streaks turn writing into an addictive daily habit." },
+      { "title": "Structured knowledge", "text": "automatic classification and semantic links that reflect what you actually know." },
+      { "title": "Absolute privacy", "text": "a local database on your hard drive, no telemetry, no external dependencies." },
+      { "title": "Total focus", "text": "zero complex configuration. You just write and the environment classifies everything for you." }
     ]
   },
   "privacy": {
@@ -41,18 +41,21 @@
   "features": {
     "title": "Key Features",
     "items": [
-      { "title": "Gamification", "desc": "XP events, streaks, an evolving plant (seed → tree), and achievements persisted in PostgreSQL. Every note levels you up.", "highlight": "No other PKM turns knowledge into growth" },
-      { "title": "Knowledge Graph", "desc": "Tag co-occurrence visualization revealing hidden connections across your vault.", "highlight": "Connections no other tool shows you" },
-      { "title": "Skill Tree", "desc": "Auto-generated from your tags. Watch your expertise grow and branch as you write.", "highlight": "Skills that evolve in real time" },
+      { "title": "Gamification", "desc": "XP events with within-day diminishing returns, levels 1–100 on a geometric curve, streaks, and an evolving plant (seed → tree) that grows with your level.", "highlight": "No other PKM turns knowledge into growth" },
+      { "title": "Real-Time Collaboration", "desc": "Edit notes together live with CRDT sync (Yjs) and share notes through public links — no account needed for viewers.", "highlight": "Multiplayer PKM, still self-hosted" },
+      { "title": "Knowledge Graph & Skills", "desc": "Tag co-occurrence graph and an auto-generated skill tree revealing hidden connections across your vault (in beta).", "highlight": "Connections no other tool shows you" },
       { "title": "Semantic Search", "desc": "Vector search with pgvector (PostgreSQL 16). Find notes by meaning, not just keywords.", "highlight": "Search by meaning, not by keyword" },
-      { "title": "AI Assistant", "desc": "Chat with your notes at /ai, auto-tagging, and semantic RAG. 6 providers: Gemini, OpenAI, Anthropic, Cohere, Ollama, OpenRouter (+ OpenAI-compatible).", "highlight": "Your AI, your rules, your hardware" },
-      { "title": "Goals & Objectives", "desc": "Priorities, linked notes, one-off tasks, archiving, and rollover/snowball/daily-reset modes. Auto-suggested icons. Streaks that never fail.", "highlight": "Goals that adapt to your rhythm" },
+      { "title": "AI Assistant", "desc": "Auto-tagging, classification, and semantic RAG. 6 providers: Gemini, OpenAI, Anthropic, Cohere, Ollama, OpenRouter (+ OpenAI-compatible). Chat UI in beta.", "highlight": "Your AI, your rules, your hardware" },
+      { "title": "Goals & Objectives", "desc": "Inbox → review → execution workflow with priorities, linked notes, rollover/snowball modes, and auto-suggested icons.", "highlight": "Goals that adapt to your rhythm" },
       { "title": "Streaks & Mood", "desc": "Configurable streaks with check-ins, freezes, and categories — plus a daily mood check-in with history and stats.", "highlight": "Any habit, one system" },
-      { "title": "Obsidian Sync", "desc": "Bidirectional sync — filesystem watcher plus instant webhook push. If you have a vault, Joidy enhances it.", "highlight": "Enhances your existing vault" },
-      { "title": "Calendar & Tasks", "desc": "Google Calendar is live: incremental sync, local cache, and a monthly view — plus plannable tasks with priorities, recurrence, and reminders.", "highlight": "Your schedule, inside your PKM" },
-      { "title": "Pomodoro Timer", "desc": "+15 XP per completed session, with multiple clock and timer styles.", "highlight": "Focus that feeds your growth" },
-      { "title": "Integrations Hub", "desc": "GitHub sync, unified Gmail inbox via n8n, and a Telegram quick-capture bot — with Spotify & Strava OAuth scaffolding.", "highlight": "Your digital life, connected" },
-      { "title": "Push & Offline", "desc": "Installable PWA with web-push notifications and an offline mode that syncs when you're back.", "highlight": "Works even when you don't" }
+      { "title": "Obsidian Sync", "desc": "Bidirectional vault sync — filesystem watcher plus instant webhook — with optional git sync (auto commit/push/pull). Vault optional.", "highlight": "Enhances your existing vault" },
+      { "title": "Calendar & Tasks", "desc": "Two-way Google Calendar sync with write-back and a shared one-click Google OAuth client — plannable tasks with recurrence, reminders, and XP.", "highlight": "Your schedule, inside your PKM" },
+      { "title": "Time Hub", "desc": "Unified /timers view: pomodoro (+15 XP per completed session), stopwatches, and multiple clock styles.", "highlight": "Focus that feeds your growth" },
+      { "title": "Integrations Hub", "desc": "GitHub OAuth, a native Gmail client at /gmail, and a Telegram quick-capture bot — Spotify & Strava in beta.", "highlight": "Your digital life, connected" },
+      { "title": "Desktop App", "desc": "Lightweight Tauri shell (~10 MB) for Linux and Windows that connects to your self-hosted Joidy server.", "highlight": "Native shell, your server" },
+      { "title": "Agent-Native CLI", "desc": "Python CLI with --json output and command introspection, built for scripts and AI agents with parity across the public API.", "highlight": "Every action, scriptable" },
+      { "title": "Push & Offline", "desc": "Installable PWA with web-push notifications and an offline mode that syncs when you're back.", "highlight": "Works even when you don't" },
+      { "title": "Personalization", "desc": "Themes, accent colors, switchable icon packs (Lucide/Phosphor), and a guided onboarding tour on first run.", "highlight": "Make it yours" }
     ]
   },
   "techStack": {
@@ -67,7 +70,7 @@
     "terminalCaption": "joidy — the CLI that orchestrates the whole stack",
     "appCaption": "localhost:3000 — the web dashboard",
     "app": {
-      "nav": ["Dashboard", "Notes", "Goals", "Graph", "Skills", "Streaks", "AI Chat", "Calendar"],
+      "nav": ["Today", "Notes", "Goals", "Streaks", "Gmail", "Calendar", "Timers", "Analytics"],
       "stats": [
         { "label": "Level", "value": "12" },
         { "label": "XP", "value": "4,380" },
@@ -82,7 +85,7 @@
       ],
       "goalsTitle": "Active goals",
       "goals": [
-        { "name": "Ship joidy v1.1", "progress": "72%" },
+        { "name": "Ship joidy v2.5", "progress": "72%" },
         { "name": "Read 20 pages a day", "progress": "45%" }
       ]
     }
@@ -108,15 +111,16 @@
   "faq": {
     "title": "FAQs",
     "items": [
-      { "q": "Is Joidy free?", "a": "Yes. 100% open-source (GPL v3). Self-hosted. You control everything." },
-      { "q": "Do I need Obsidian?", "a": "No. Obsidian integration is native, but the web UI works without it." },
-      { "q": "What about my data?", "a": "Everything stays on your machine — a local PostgreSQL database in your own Docker volume. No cloud, no tracking, no telemetry." },
-      { "q": "Can I use it from my phone?", "a": "Yes. Joidy is an installable PWA (offline mode + push notifications), and the Telegram bot lets you capture notes, goals, and mood check-ins from anywhere." },
-      { "q": "How does the XP system work?", "a": "Flat XP per action: +10 per note, +5 per edit, +15 daily activity, +50 per completed goal, +15 per pomodoro. Streak milestones (7/30/100/365 days) award +100 XP, and your plant evolves from seed to tree." },
+      { "q": "Is Joidy free?", "a": "Yes. 100% open-source (AGPL-3.0-or-later). Self-hosted. You control everything." },
+      { "q": "Do I need Obsidian?", "a": "No. Obsidian vault sync is native and optional — including git sync — but the web app is fully featured on its own." },
+      { "q": "What about my data?", "a": "Everything stays on your machine — a local PostgreSQL database in your own Docker volume, with automated encrypted backups. No cloud, no tracking, no telemetry." },
+      { "q": "Can I use it from my phone?", "a": "Yes. Joidy is an installable PWA (offline mode + push notifications), and the Telegram bot lets you capture notes, goals, and check-ins from anywhere." },
+      { "q": "How does the XP system work?", "a": "Actions award XP — +10 per note, +5 per edit, +15 per pomodoro, +50 per completed goal — with diminishing returns for repeating the same action within a day. Levels run 1–100 on a geometric curve, streak milestones (7/30/100/365 days) pay 75/300/1000/4000 XP, and your plant evolves from semilla to árbol as you level." },
       { "q": "Do I need API keys?", "a": "Only for cloud AI (Gemini, OpenAI, Anthropic, Cohere, OpenRouter). Ollama runs fully local. Core features need none." },
+      { "q": "Is there a desktop app or CLI?", "a": "Yes. A lightweight Tauri desktop app (~10 MB, Linux & Windows) connects to your server, and an agent-native Python CLI mirrors the public API with --json output." },
       { "q": "Can anyone see my notes?", "a": "No. Joidy is self-hosted. No central server, no access. That is the entire point." },
       { "q": "Can I contribute?", "a": "Absolutely. GitHub. PRs, issues, ideas welcome." },
-      { "q": "What stack does it use?", "a": "SvelteKit, FastAPI, PostgreSQL + pgvector, and 6 AI providers. Docker Compose orchestration." }
+      { "q": "What stack does it use?", "a": "SvelteKit frontend, FastAPI API, Python worker + AI service, a Node Yjs server for real-time collaboration, and PostgreSQL 16 + pgvector — all on Docker Compose." }
     ]
   },
   "donate": {
@@ -154,7 +158,7 @@
       "github": "GitHub",
       "docs": "Documentation",
       "reportBug": "Report Bug",
-      "license": "License (GPL v3)"
+      "license": "License (AGPL-3.0)"
     }
   },
   "header": {

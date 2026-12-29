@@ -1,46 +1,59 @@
 ---
 title: Integrations
-description: GitHub, Google Calendar, Gmail via n8n, Telegram, Obsidian, and OAuth scaffolds.
+description: Gmail, Google Calendar, GitHub, Telegram, Obsidian, AI providers, and OAuth integrations in development.
 ---
 
 # Integrations
 
+## Gmail — live (native)
+
+Gmail is a **first-class integration** — no external workflow engine required:
+
+- OAuth connect under `/integrations/gmail` (multi-account)
+- Full mail client at `/gmail`: inbox, labels, read/unread, star, archive, trash, send, attachments
+- Gmail API **Pub/Sub watch** for push sync — set `GOOGLE_GMAIL_PUBSUB_TOPIC`
+- Requires your **own Google OAuth client** with Gmail scopes (`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`/`GOOGLE_REDIRECT_URI`); the shared public client covers Calendar/Tasks/Contacts only
+
 ## Google Calendar — live
 
 - Incremental sync via `syncToken`; an HTTP 410 triggers a full re-sync automatically
-- Events cached in the local Postgres tables; `/calendar` frontend view
+- **Write-back**: create/edit/delete events in Joidy and they sync to Google (`GET|POST|PATCH|DELETE /integrations/google/calendar/events`)
+- Events cached in local Postgres tables; `/calendar` frontend views (month/week/agenda/year)
 - Periodic pull by the worker every `CALENDAR_SYNC_INTERVAL` seconds (default 900)
-- API: `GET /integrations/google/calendar/status`, `POST .../sync`, `GET|POST|PUT|DELETE .../calendar/events`
-- Calendar tasks award XP on completion (+5 timed, +3 untimed)
+- Plannable `calendar_tasks` with recurrence and reminders award XP on completion (+5 timed, +3 untimed)
 
-Google Tasks has OAuth/backend scaffolding only.
-
-## Gmail — via n8n
-
-- Unified inbox at `/emails` (frontend + API)
-- Synced by the bundled n8n workflow `n8n/workflows/gmail-inbox-sync.json`
-- n8n calls `POST /emails/` with `Bearer <INTERNAL_API_TOKEN>`; rows upsert keyed by `account` + `gmail_id`
-- Start n8n with `make n8n` (port `N8N_PORT`, default 5678)
-
-## Telegram bot — live
-
-- Quick capture: `TELEGRAM_BOT_TOKEN` + webhook (`POST /telegram/webhook`, secret-validated, no JWT)
-- Commands: `/note`, `/goal`, `/checkin`, `/ask`, `/status`, `/help`
-- Restrict to your account with the allowed-user id in `TELEGRAM_*` config; events stored in `telegram_events`
-
-## Obsidian — bidirectional
-
-- Filesystem watcher in the worker imports changes from `OBSIDIAN_VAULT_PATH`
-- `POST /obsidian/webhook` receives pushes from the vault plugin — authenticate with `OBSIDIAN_WEBHOOK_SECRET` (or JWT)
-- Vault paths are sanitized server-side; `POST /vault/restore-goals` rebuilds goal state from notes
+**Google Tasks**: read-only backend (`GET /integrations/google/tasks`), no frontend.
+**Google Contacts**: read endpoint plus `/integrations/contacts` CRUD scaffolding; the `/contactos` UI is in development (dev-gated).
 
 ## GitHub — live
 
-OAuth + repository data under `/integrations/github`.
+- Three connect paths: OAuth (device/web flow via `GITHUB_CLIENT_ID`/`SECRET`), PAT (`GITHUB_TOKEN` + `GITHUB_USERNAME`), or username-only
+- Webhooks (`GITHUB_WEBHOOK_SECRET`/`GITHUB_WEBHOOK_URL`, `X-Hub-Signature-256` verified)
+- Org/repo picker for one-click repo and org linking, issues/PRs/commits/activity feeds — unified Settings page
 
-## Spotify & Strava — scaffolded
+## Telegram bot — live
 
-OAuth flows and backend endpoints exist (`/integrations/spotify`, `/integrations/strava`) but have no full frontend integration yet.
+- Quick capture: `TELEGRAM_BOT_TOKEN` + webhook (`POST /telegram/webhook`, secret-token validated, no JWT)
+- Commands: `/note`, `/goal`, `/checkin`, `/ask`, `/status`, `/help`
+- Restrict to your account with `TELEGRAM_ALLOWED_USER_ID`; webhook URL managed via `PUT|DELETE /telegram/webhook`
+
+## Obsidian — bidirectional
+
+- Filesystem watcher in the worker imports changes from `OBSIDIAN_VAULT_PATH` (2s debounce + crash-recovery log)
+- `POST /webhook/obsidian` receives pushes from the vault plugin — authenticate with `OBSIDIAN_WEBHOOK_SECRET` (or JWT)
+- Vault paths are sanitized server-side; `POST /vault/restore-goals` rebuilds goal state from notes
+- **Git sync** (opt-in): mirror the vault to a git remote — pull on startup, periodic commit/push, host allowlist, merge strategy. See the `GIT_SYNC_*` block in [Configuration](/docs/configuration)
+
+## AI providers — live
+
+Embeddings, semantic search, classification, clustering, and daily recap are backed by a provider factory: **Gemini** (primary), **OpenAI** (+ `OPENAI_BASE_URL` compat), **Anthropic**, **Cohere**, **Ollama**, **OpenRouter**. The `/ai` chat UI is in development (dev-gated).
+
+## Spotify & Strava — backends live, UIs in development
+
+- **Spotify**: OAuth + playback control, currently-playing/recent/top lists, playlist endpoints under `/integrations/spotify`
+- **Strava**: OAuth + activity sync + webhooks under `/integrations/strava`; activities award XP (+5 per activity, +25 weekly bonus)
+
+Both ship complete backends, but the `/spotify` and `/strava` frontend pages are dev-gated — treat them as beta.
 
 ## Web push
 

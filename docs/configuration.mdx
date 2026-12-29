@@ -5,13 +5,13 @@ description: Environment variable reference for Joidy.
 
 # Configuration
 
-Joidy is configured via `.env` in the repo root (or `~/.config/joidy/.env` for system installs). On first `joidy up`, all secrets are auto-generated if missing — you only need to set `OBSIDIAN_VAULT_PATH` and any AI keys you want.
+Joidy is configured via `.env` in the repo root (or `~/.config/joidy/.env` for system installs). On first `joidy up`, all secrets are auto-generated if missing — you only need to set `OBSIDIAN_VAULT_PATH` and any AI keys you want. The authoritative list lives in [`.env.example`](https://github.com/Axel-DaMage/joidy/blob/development/.env.example).
 
 ## Database
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `DATABASE_URL` | `postgresql://joidy:joidy@postgres:5432/joidy` | Postgres 16 + pgvector DSN |
+| `DATABASE_URL` | `postgresql+psycopg2://joidy:...@postgres:5432/joidy` | Postgres 16 + pgvector DSN (commented out by default — composed from the vars below) |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `joidy` | DB credentials — password auto-generated on first run |
 
 ⚠️ `POSTGRES_PASSWORD` and `DATABASE_URL` can drift if you rotate one without the other — keep them in sync.
@@ -20,8 +20,10 @@ Joidy is configured via `.env` in the repo root (or `~/.config/joidy/.env` for s
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `BIND_ADDR` | `127.0.0.1` | Host interface for published ports. Only `frontend` and `api` publish to the host |
-| `FRONTEND_PORT` / `API_PORT` | `3000` / `8000` | Published ports (`joidy up` auto-falls-back up to 5 ports) |
+| `BIND_ADDR` | `127.0.0.1` | Host interface for published ports. Only `frontend`, `api`, and `yjs` publish to the host |
+| `FRONTEND_PORT` / `API_PORT` / `YJS_PORT` | `3000` / `8000` / `8003` | Published ports (`joidy up` auto-falls-back up to 5 ports for frontend/api only) |
+| `PUBLIC_API_URL` | — | Public API origin when the API sits behind a reverse proxy on another host |
+| `PUBLIC_YJS_URL` | — | Public yjs (collab) origin — set when splitting the collab server onto its own domain |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Comma-separated origins |
 | `TRUSTED_PROXIES` | — | CIDRs whose `X-Forwarded-For` is trusted for rate limiting |
 
@@ -31,7 +33,9 @@ Joidy is configured via `.env` in the repo root (or `~/.config/joidy/.env` for s
 |----------|-------------|
 | `SECRET_KEY` | JWT signing key (auto-generated) |
 | `INTERNAL_SECRET` | Shared secret for API → ai-service (`X-Internal-Secret` header) |
-| `INTERNAL_API_TOKEN` | Bearer token for service-to-service calls (e.g. n8n → `/emails`) |
+| `INTERNAL_API_TOKEN` | Bearer token the worker uses for service-to-service calls into `/notes` and `/vault` |
+| `AUTH_PASSWORD` | Login password for the setup wizard — stored bcrypt-hashed |
+| `BCRYPT_ROUNDS` / `ACCESS_TOKEN_EXPIRE_MINUTES` / `REFRESH_TOKEN_EXPIRE_DAYS` | Password cost (12) and token lifetimes (720 min / 7 days) |
 
 ## AI providers
 
@@ -43,8 +47,12 @@ Joidy is configured via `.env` in the repo root (or `~/.config/joidy/.env` for s
 | `COHERE_API_KEY` | Cohere |
 | `OPENROUTER_API_KEY` | OpenRouter |
 | `OLLAMA_BASE_URL` | Local Ollama — no key needed |
-| `LLM_MODEL` / `EMBEDDING_MODEL` / `LLM_MAX_TOKENS` | Model overrides |
+| `LLM_MODEL` / `EMBEDDING_MODEL` | Model overrides in `provider:model` form |
+| `LLM_MAX_TOKENS` | Completion cap |
 | `AI_SERVICE_ENABLED` | Toggle the ai-service container |
+| `PROVIDER_PROXY_URL` / `ALLOW_INSECURE_BASE_URLS` | Proxy and non-HTTPS overrides for provider base URLs |
+
+The `.env.example` AI block also documents per-endpoint timeouts, content-size caps (`MAX_CHAT_*`, `MAX_RAG_*`, `MAX_CLASSIFY_*`), rate limiting (`MAX_REQUESTS_PER_MINUTE`), retry tuning, and response-cache knobs — all commented, all optional.
 
 ## Vault & Obsidian
 
@@ -52,15 +60,32 @@ Joidy is configured via `.env` in the repo root (or `~/.config/joidy/.env` for s
 |----------|-------------|
 | `OBSIDIAN_VAULT_PATH` | **Required** — path mounted into the worker (watched for changes) |
 | `OBSIDIAN_WEBHOOK_SECRET` | Secret for the bidirectional-sync webhook |
+| `DAILY_NOTES_FOLDER` / `VAULT_OBJECTIVES_FOLDER` / `VAULT_SKILLS_FOLDER` | Folder layout overrides |
+
+### Vault git sync (off by default)
+
+The `GIT_SYNC_*` block in `.env.example` is commented out. Uncomment to mirror the vault to a git remote:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `GIT_SYNC_ENABLED` | `false` | Master switch for vault ↔ git sync |
+| `GIT_SYNC_PULL_ON_STARTUP` | `true` | Pull once when the worker boots |
+| `GIT_SYNC_AUTO_PUSH` | `false` | Push committed changes automatically |
+| `GIT_SYNC_COMMIT_INTERVAL` / `GIT_SYNC_PUSH_INTERVAL` / `GIT_SYNC_PULL_INTERVAL` | `900` / `3600` / `0` | Loop cadences in seconds (`0` disables that loop) |
+| `GIT_SYNC_BRANCH` / `GIT_SYNC_MERGE_STRATEGY` | — / `merge` | Branch pin and pull strategy |
+| `GIT_SYNC_ALLOWED_HOSTS` | `github.com` | Allowlist of remote hosts |
+| `GIT_SYNC_AUTHOR_NAME` / `GIT_SYNC_AUTHOR_EMAIL` | `joidy-bot` | Commit identity |
+| `IGNORE_OBSIDIAN_GIT_CONFIG` | `false` | Ignore an existing Obsidian-git setup |
 
 ## Integrations
 
 | Prefix | Notes |
 |--------|-------|
-| `GITHUB_*` | Personal access token / OAuth |
-| `GOOGLE_*` | Calendar & Tasks OAuth (`CALENDAR_SYNC_INTERVAL` = worker poll seconds, default 900) |
-| `STRAVA_*` / `SPOTIFY_*` | OAuth scaffolding |
-| `TELEGRAM_*` | `TELEGRAM_BOT_TOKEN`, webhook secret, allowed user id |
+| `GITHUB_*` | `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` (OAuth device/web flow), `GITHUB_TOKEN` + `GITHUB_USERNAME` (PAT connect), `GITHUB_WEBHOOK_SECRET`/`GITHUB_WEBHOOK_URL`, `GITHUB_OAUTH_WEB_URL` |
+| `GOOGLE_*` | `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` + `GOOGLE_REDIRECT_URI` — a shared public client covers Calendar/Tasks/Contacts out of the box; Gmail scopes need your own client. `GOOGLE_GMAIL_PUBSUB_TOPIC` enables the Gmail watch. `CALENDAR_SYNC_INTERVAL` = worker poll seconds (default 900) |
+| `STRAVA_*` | `STRAVA_CLIENT_ID`/`SECRET`/`REDIRECT_URI` + `STRAVA_WEBHOOK_VERIFY_TOKEN` |
+| `SPOTIFY_*` | `SPOTIFY_CLIENT_ID`/`SECRET`/`REDIRECT_URI` |
+| `TELEGRAM_*` | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_ALLOWED_USER_ID` |
 
 ## Backups
 
@@ -69,9 +94,18 @@ Joidy is configured via `.env` in the repo root (or `~/.config/joidy/.env` for s
 | `BACKUP_ENABLED` | `true` | Sidecar profile, on with `joidy up` |
 | `BACKUP_SCHEDULE` | `0 3 * * *` | Cron in `USER_TIMEZONE` |
 | `BACKUP_RETENTION_DAYS` | `14` | Daily dumps kept |
-| `BACKUP_RETENTION_WEEKS` | `4` | Sunday dumps kept |
+| `BACKUP_RETENTION_WEEKS` / `BACKUP_WEEKLY_DAY` | `4` / `0` | Weekly dumps kept, and which weekday counts as weekly |
+| `BACKUP_ON_START` | `false` | Run a dump when the sidecar boots |
+| `BACKUP_ENCRYPTION_KEY` | — | Encrypt dumps at rest |
 | `USER_TIMEZONE` | `UTC` | Timezone for schedules |
 | `JOIDY_BACKUP_DIR` | `data/backups/` | Dump destination (files written 0600) |
+
+## Gamification
+
+| Variable | Description |
+|----------|-------------|
+| `XP_TABLE_JSON` | Bulk-override the XP table as a JSON object |
+| `RITUAL_DAY_CUTOFF_HOUR` | Hour when the logical ritual day rolls over (default 4) |
 
 ## Power & idle (opt-in)
 
@@ -81,13 +115,16 @@ Joidy is configured via `.env` in the repo root (or `~/.config/joidy/.env` for s
 | `DOCKER_GID` | Real `docker` group GID (required by power overlay) |
 | `DOCKER_SOCK_PATH` | Socket path override |
 | `JOIDY_IDLE_TIMEOUT` | Auto-sleep after N minutes idle (default 15) |
+| `JOIDY_IDLE_POLL_SECONDS` | Watchdog poll interval |
 
 ## Other
 
 | Variable | Description |
 |----------|-------------|
-| `APP_ENV` | `development` / `production` |
-| `VAPID_*` | Web-push keys |
-| `GRAFANA_ADMIN_PASSWORD` | Monitoring overlay (auto-generated) |
-| `N8N_PORT` / `N8N_ENCRYPTION_KEY` | n8n workflow container |
-| `JOIDY_ENV_FILE` / `JOIDY_DATA_DIR` | CLI path overrides |
+| `APP_ENV` | `development` / `production` (Swagger UI is disabled in production) |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_CLAIM_EMAIL` | Web-push keys |
+| `UPLOAD_DIR` / `UPLOAD_MAX_IMAGE_BYTES` / `UPLOAD_MAX_FILE_BYTES` | Upload destination and size caps |
+| `WORKER_URL` / `YJS_URL` | Internal service-URL overrides (defaults `http://worker:8001`, `http://yjs:8003`) |
+| `IMAGE_TAG` / `POSTGRES_IMAGE` / `DOCKER_REGISTRY` | Image pinning |
+| `GRAFANA_ADMIN_PASSWORD` | Monitoring overlay only (auto-generated) |
+| `JOIDY_ENV_FILE` / `JOIDY_DATA_DIR` / `LOG_DIR` | CLI path overrides |

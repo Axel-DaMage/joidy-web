@@ -5,51 +5,61 @@ description: Services, ports, and data flow in Joidy.
 
 # Architecture
 
-Joidy is a four-service Docker Compose application backed by PostgreSQL 16 with pgvector.
+Joidy is a Docker Compose application backed by PostgreSQL 16 with pgvector. The core stack is the frontend, API, AI service, and worker, plus a **yjs realtime server** for collaborative editing and a **backup sidecar** — up to seven containers when every profile is enabled.
 
 ```text
-┌─────────────────────────── Docker Compose network ──────────────────────────┐
-│                                                                             │
-│  ┌───────────┐   ┌──────────┐   ┌─────────────┐   ┌─────────┐  ┌──────────┐ │
-│  │ frontend  │   │   api    │   │  ai-service │   │ worker  │  │ postgres │ │
-│  │ SvelteKit │──▶│  FastAPI │──▶│  FastAPI    │   │ asyncio │  │   16     │ │
-│  │   :3000   │   │  :8000   │   │   :8002     │   │  :8001  │  │  :5432   │ │
-│  └─────┬─────┘   └────┬─────┘   └─────────────┘   └────┬────┘  │ +pgvector│ │
-│        │              │                                │       └─────┬────┘ │
-│        │              └────────────────────────────────┴─────────────┘      │
-└────────┼────────────────────────────────────────────────────────────────────┘
+┌────────────────────────── Docker Compose network ────────────────────────────┐
+│                                                                              │
+│  ┌───────────┐   ┌──────────┐   ┌─────────────┐   ┌─────────┐                │
+│  │ frontend  │──▶│   api    │──▶│  ai-service │   │ worker  │                │
+│  │ SvelteKit │   │  FastAPI │   │   FastAPI   │   │ asyncio │                │
+│  │   :3000   │   │  :8000   │   │   :8002     │   │  :8001  │                │
+│  └─────┬─────┘   └────┬─────┘   └─────────────┘   └────┬────┘                │
+│        │              │                                │                     │
+│        │        ┌─────┴──────┐                   ┌─────┴──────┐              │
+│        │        ▼            ▼                   ▼            ▼              │
+│        │   ┌─────────┐  ┌─────────┐       ┌──────────┐ ┌───────────┐         │
+│        │   │postgres │  │   yjs   │       │ vault FS │ │ calendars │         │
+│        │   │16+pgvec │  │Node :8003│      │ watcher  │ │ sync loop │         │
+│        │   └────┬────┘  └─────────┘       └──────────┘ └───────────┘         │
+│        │        ▲                                                            │
+│        │        └── backup sidecar — cron `pg_dump -Fc` → data/backups/      │
+└────────┼─────────────────────────────────────────────────────────────────────┘
          │  published to host — BIND_ADDR (default 127.0.0.1)
-   :3000 (ui)   :8000 (api)
+   :3000 (ui)   :8000 (api)   :8003 (collab websockets)
 ```
 
 ## Services
 
 | Service | Stack | Port | Exposure |
 |---------|-------|------|----------|
-| `frontend` | SvelteKit 3 + Vite + TypeScript (adapter-node) | 3000 | Published (`BIND_ADDR`) |
-| `api` | FastAPI, Python 3.12 | 8000 | Published (`BIND_ADDR`) |
+| `frontend` | SvelteKit 3 + Vite + TypeScript (adapter-node) | 3000 | Published (`BIND_ADDR`, `FRONTEND_PORT`) |
+| `api` | FastAPI, Python 3.12 | 8000 | Published (`BIND_ADDR`, `API_PORT`) |
+| `yjs` | Node WebSocket server — real-time collaborative editing | 8003 | Published (`BIND_ADDR`, `YJS_PORT`) |
 | `ai-service` | FastAPI — 6 providers + OpenAI-compatible | 8002 | **Internal only** |
 | `worker` | Python asyncio | 8001 | **Internal only** |
 | `postgres` | PostgreSQL 16 + pgvector | 5432 | Internal only |
 | `backup` | Sidecar (compose profile, on by default) | — | Internal only |
 
-`ai-service` and `worker` are not reachable from the host — they live on the Compose network. API → ai-service calls authenticate with the `INTERNAL_SECRET` shared secret (`X-Internal-Secret` header); service-to-service API calls use `INTERNAL_API_TOKEN`.
+`ai-service` and `worker` publish no host ports — they live on the Compose network. API → ai-service calls authenticate with the `INTERNAL_SECRET` shared secret (`X-Internal-Secret` header); the worker calls back into the API with `Bearer <INTERNAL_API_TOKEN>`, and the yjs server reaches the API over internal collab endpoints.
 
 ## Worker tasks
 
-The worker runs three asyncio loops:
+The worker runs several asyncio loops:
 
-1. **Vault watcher** — watches `OBSIDIAN_VAULT_PATH`, imports/updates notes, feeds the webhook sync.
-2. **Daily writes** — scheduled tasks (backups orchestration helpers, streak maintenance).
+1. **Vault watcher** — watches `OBSIDIAN_VAULT_PATH` (2-second debounce, crash-recovery event log), imports/updates notes, feeds the webhook sync.
+2. **Daily writes** — scheduled vault writes cut off on the ritual day boundary (`RITUAL_DAY_CUTOFF_HOUR`).
 3. **Calendar sync** — incremental Google Calendar sync every `CALENDAR_SYNC_INTERVAL` seconds (default 900) using `syncToken`; a 410 response triggers a full re-sync.
+4. **Vault git sync** — optional clone/pull/commit/push of the vault against a remote, with an allowed-hosts allowlist (`GIT_SYNC_*`).
 
 ## Data flow
 
 - Frontend calls the API with a JWT (`Authorization: Bearer`).
+- Collaborative editing flows frontend ↔ `yjs` over WebSocket (Yjs CRDTs); the yjs server persists and authorizes through the API's `/internal/collab/*` endpoints. Share links resolve via `GET /notes/shared/{share_token}` and render at `/shared/[token]`.
 - API persists everything in Postgres; embeddings live in pgvector columns — no separate vector store.
 - AI requests flow API → ai-service → provider (Gemini default, or OpenAI/Anthropic/Cohere/Ollama/OpenRouter/any OpenAI-compatible endpoint).
-- Gmail arrives via an n8n workflow that upserts into `/emails` with `INTERNAL_API_TOKEN`.
-- Obsidian files flow both ways: filesystem watcher imports changes; a webhook endpoint receives pushes from the vault plugin.
+- Gmail is a **native integration**: OAuth accounts, a `/gmail` mail client, and a Gmail API Pub/Sub watch (`GOOGLE_GMAIL_PUBSUB_TOPIC`) for push notifications.
+- Obsidian files flow both ways: filesystem watcher imports changes; `/webhook/obsidian` receives pushes from the vault plugin; optional `GIT_SYNC_*` keeps the vault mirrored to a git remote.
 
 ## Persistence
 
@@ -59,5 +69,5 @@ The worker runs three asyncio loops:
 
 ## Security posture
 
-- Only `frontend`/`api` publish, bound to loopback by default (`BIND_ADDR` to change).
+- Only `frontend`, `api`, and `yjs` publish, bound to loopback by default (`BIND_ADDR` to change).
 - JWT required on all data/mutation endpoints; OAuth state nonces, SSRF validation for push endpoints, rate limiting with `TRUSTED_PROXIES`, security headers — see [Security](/docs/security).

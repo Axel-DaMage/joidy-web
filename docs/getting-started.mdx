@@ -7,7 +7,7 @@ description: Get Joidy up and running in minutes.
 
 ## Requirements
 
-- Docker & Docker Compose
+- Docker & Docker Compose — or skip Docker entirely with the [desktop app](/docs/installation#desktop-app)
 - 4GB+ RAM
 - (Optional) an AI API key — Gemini is the primary provider; Ollama works fully local with no cloud key
 
@@ -19,6 +19,8 @@ description: Get Joidy up and running in minutes.
 curl -fsSL https://raw.githubusercontent.com/Axel-DaMage/joidy/development/scripts/install.sh | bash
 ```
 
+**Desktop app (Linux/Windows):** grab `Joidy_*` binaries from [GitHub Releases](https://github.com/Axel-DaMage/joidy/releases) — no Docker needed. See [Installation](/docs/installation).
+
 **From source:**
 
 ```bash
@@ -27,7 +29,7 @@ cd joidy
 joidy up
 ```
 
-`joidy up` generates all secrets on first run (`SECRET_KEY`, `INTERNAL_SECRET`, `INTERNAL_API_TOKEN`, `POSTGRES_PASSWORD`, `GRAFANA_ADMIN_PASSWORD`) and starts the full stack: frontend, API, AI service, worker, PostgreSQL, and the backup sidecar.
+`joidy up` generates all secrets on first run (`SECRET_KEY`, `INTERNAL_SECRET`, `INTERNAL_API_TOKEN`, `POSTGRES_PASSWORD`) and starts the full stack: frontend, API, AI service, worker, the yjs realtime server, PostgreSQL, and the backup sidecar.
 
 ## 2. Configure
 
@@ -41,7 +43,7 @@ Add `GEMINI_API_KEY` (or any other provider key) to enable AI features. Ollama u
 
 ## 3. First run
 
-Open `http://localhost:3000`. The setup wizard (`POST /config/setup`) creates your account — it is loopback-only and enforces a password policy. Frontend binds `127.0.0.1` by default; expose other interfaces via `BIND_ADDR` if needed.
+Open `http://localhost:3000`. The setup wizard (`POST /config/setup`) creates your `AUTH_PASSWORD` — it is loopback-only and enforces a password policy, and a guided onboarding tour follows first login. Frontend binds `127.0.0.1` by default; expose other interfaces via `BIND_ADDR` if needed.
 
 - UI: `http://localhost:3000`
 - API docs (Swagger): `http://localhost:8000/docs`
@@ -50,11 +52,12 @@ Open `http://localhost:3000`. The setup wizard (`POST /config/setup`) creates yo
 
 ```bash
 joidy status      # stack health
+joidy doctor      # diagnose env/stack, report documented failure modes
 joidy logs        # tail service logs
 joidy backup      # manual pg_dump -Fc backup
 joidy down        # stop the stack
 ```
 
-If `3000`/`8000` are taken, `joidy up` automatically falls back to the next port (up to 5 attempts) and writes the choice back to `.env`.
+If `3000`/`8000` are taken, `joidy up` automatically falls back to the next port (up to 5 attempts) and writes the choice back to `.env`. `YJS_PORT` (collab, 8003) is fixed — set it yourself if it conflicts.
 
 Next: [Configuration](/docs/configuration) for the full variable reference, or [Features](/docs/features) to see what you just installed.

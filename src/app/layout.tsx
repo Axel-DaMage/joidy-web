@@ -21,17 +21,17 @@ const inter = Inter({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Joidy — Personal Knowledge Management System",
+    default: "Joidy — Self-Hosted PKM & Productivity",
     template: `%s — ${SITE_NAME}`,
   },
   description:
-    "Joidy transforms your Obsidian vault into a gamified learning ecosystem. XP, skill trees, knowledge graphs, and AI-powered insights.",
+    "Joidy is a private, self-hosted workspace unifying notes, goals, calendar, mail, and timers — with XP, streaks, and gamification built in. Obsidian vault sync optional.",
   alternates: {
     canonical: "/",
   },
   openGraph: {
-    title: "Joidy — PKM + Gamification",
-    description: "Where your notes grow with you",
+    title: "Joidy — Self-Hosted PKM + Gamification",
+    description: "A private workspace where your notes, goals, and habits grow with you",
     url: SITE_URL,
     siteName: SITE_NAME,
     type: "website",
@@ -39,8 +39,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Joidy — PKM + Gamification",
-    description: "Where your notes grow with you",
+    title: "Joidy — Self-Hosted PKM + Gamification",
+    description: "A private workspace where your notes, goals, and habits grow with you",
   },
 };
 

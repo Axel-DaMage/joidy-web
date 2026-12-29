@@ -21,69 +21,98 @@ export function ArchitectureSection() {
             <span className="block">{`┌──────────────────────────────────────────────────────────────┐`}</span>
             <span className="block">{`│                        HOST / DOCKER                         │`}</span>
             <span className="block">{`│                                                              │`}</span>
-            <span className="block">{`│    ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐       │`}</span>
+            <span className="block">{`│    ┌──────────┐  ┌──────────┐  ┌──────────┐                  │`}</span>
             <span className="block">
               {`│    │ `}
               <span className="text-cyan-400 font-semibold">Frontend</span>
-              {` │ │   `}
+              {` │  │   `}
               <span className="text-blue-400 font-semibold">API</span>
-              {`    │ │    `}
-              <span className="text-purple-400 font-semibold">AI</span>
-              {`    │ │  `}
-              <span className="text-amber-400 font-semibold">Worker</span>
-              {`  │       │`}
+              {`    │  │   `}
+              <span className="text-violet-400 font-semibold">Yjs</span>
+              {`    │                  │`}
             </span>
             <span className="block">
               {`│    │`}
               <span className="text-cyan-400">SvelteKit</span>
-              {` │ │ FastAPI  │ │ FastAPI  │ │ asyncio  │       │`}
+              {` │  │ `}
+              <span className="text-blue-400">FastAPI</span>
+              {`  │  │ `}
+              <span className="text-violet-400">Node WS</span>
+              {`  │                  │`}
             </span>
             <span className="block">
               {`│    │  `}
               <span className="text-emerald-400">:3000</span>
-              {`   │ │  `}
+              {`   │  │  `}
               <span className="text-emerald-400">:8000</span>
-              {`   │ │  `}
-              <span className="text-emerald-400">:8002</span>
-              {`   │ │  `}
-              <span className="text-emerald-400">:8001</span>
-              {`   │       │`}
+              {`   │  │  `}
+              <span className="text-emerald-400">:8003</span>
+              {`   │                  │`}
             </span>
-            <span className="block">{`│    └────┬─────┘ └────┬─────┘ └────┬─────┘ └────┬─────┘       │`}</span>
-            <span className="block">{`│         │            │            │            │             │`}</span>
-            <span className="block">{`│         └─────┬──────┘            └─────┬──────┘             │`}</span>
-            <span className="block">{`│               │                         │                    │`}</span>
-            <span className="block">{`│               └────────────┬────────────┘                    │`}</span>
-            <span className="block">{`│                            │                                 │`}</span>
-            <span className="block">{`│                     ┌─────────────┐                          │`}</span>
+            <span className="block">{`│    └─────┬────┘  └─────┬────┘  └─────┬────┘                  │`}</span>
+            <span className="block">{`│          └─────────────┼─────────────┘                       │`}</span>
+            <span className="block">{`│                        │                                     │`}</span>
+            <span className="block">{`│          ┌─────────────┼─────────────┐                       │`}</span>
+            <span className="block">{`│          ▼             ▼             ▼                       │`}</span>
+            <span className="block">{`│    ┌─────┴────┐  ┌─────┴────┐ ┌──────┴─────┐                 │`}</span>
             <span className="block">
-              {`│                     │  `}
+              {`│    │    `}
+              <span className="text-purple-400 font-semibold">AI</span>
+              {`    │  │  `}
+              <span className="text-amber-400 font-semibold">Worker</span>
+              {`  │ │ `}
               <span className="text-rose-400 font-semibold">PostgreSQL</span>
-              {` │                          │`}
+              {` │                 │`}
             </span>
             <span className="block">
-              {`│                     │  `}
+              {`│    │ `}
+              <span className="text-purple-400">FastAPI</span>
+              {`  │  │ `}
+              <span className="text-amber-400">asyncio</span>
+              {`  │ │ `}
               <span className="text-rose-400">+ pgvector</span>
-              {` │                          │`}
+              {` │                 │`}
             </span>
             <span className="block">
-              {`│                     │    `}
-              <span className="text-emerald-400">:5432</span>
-              {`    │                          │`}
+              {`│    │ `}
+              <span className="text-[#888888]">int:8002</span>
+              {` │  │ `}
+              <span className="text-[#888888]">int:8001</span>
+              {` │ │  `}
+              <span className="text-[#888888]">int:5432</span>
+              {`  │                 │`}
             </span>
-            <span className="block">{`│                     └─────────────┘                          │`}</span>
+            <span className="block">{`│    └──────────┘  └──────────┘ └──────┬─────┘                 │`}</span>
+            <span className="block">{`│                                      │                       │`}</span>
+            <span className="block">{`│                               ┌─────┴────┐                   │`}</span>
+            <span className="block">
+              {`│                               │  `}
+              <span className="text-rose-400 font-semibold">Backup</span>
+              {`  │                   │`}
+            </span>
+            <span className="block">
+              {`│                               │ `}
+              <span className="text-rose-400">pg_dump</span>
+              {`  │                   │`}
+            </span>
+            <span className="block">{`│                               └──────────┘                   │`}</span>
             <span className="block">{`│                                                              │`}</span>
             <span className="block">{`└──────────────────────────────────────────────────────────────┘`}</span>
             <span className="block">{`                                                              `}</span>
             <span className="block">
               <span className="text-[#555555]">{`published `}</span>
-              <span className="text-emerald-400">{`:3000 (ui) · :8000 (api)`}</span>
+              <span className="text-emerald-400">{`:3000 (ui) · :8000 (api) · :8003 (yjs)`}</span>
               <span className="text-[#555555]">{`  → 127.0.0.1 (BIND_ADDR)`}</span>
             </span>
             <span className="block">
               <span className="text-[#555555]">{`internal  `}</span>
-              <span className="text-[#888888]">{`:8002 (ai) · :8001 (worker)`}</span>
+              <span className="text-[#888888]">{`:8002 (ai) · :8001 (worker) · :5432 (db)`}</span>
               <span className="text-[#555555]">{`  → compose network only`}</span>
+            </span>
+            <span className="block">
+              <span className="text-[#555555]">{`profiles  `}</span>
+              <span className="text-[#888888]">{`ai · backup`}</span>
+              <span className="text-[#555555]">{`  → opt-in compose profiles (on via joidy up)`}</span>
             </span>
           </pre>
         </div>

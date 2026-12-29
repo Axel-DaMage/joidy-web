@@ -7,26 +7,29 @@ description: Authentication model, hardening, and disclosure policy.
 
 ## Authentication model
 
-- **JWT required** on all data/mutation endpoints — `Authorization: Bearer <token>` from `POST /auth/login`
-- Public surface is minimal: `/`, `/health*`, `/config/setup-status`, `POST /config/setup` (loopback-only, password policy), `/auth/*`
-- WebSocket `/ws` authenticates via `?token=`
-- Webhooks have their own schemes: `OBSIDIAN_WEBHOOK_SECRET`, Telegram secret validation
-- Internal traffic: API → ai-service uses `X-Internal-Secret: <INTERNAL_SECRET>`; service calls (n8n) use `Bearer <INTERNAL_API_TOKEN>`
+- **JWT required** on all data/mutation endpoints — `Authorization: Bearer <token>` from `POST /auth/login`, rotated via `POST /auth/refresh` (refresh-token families, `POST /auth/logout` invalidates the family)
+- The single user is provisioned by the first-run setup wizard (`POST /config/setup`), loopback-only, enforcing a password policy; the password is stored bcrypt-hashed (`AUTH_PASSWORD`, `BCRYPT_ROUNDS`)
+- Public surface is minimal: `/`, `/health*`, `/config/setup-status`, `POST /config/setup`, `/auth/*`, `GET /notes/shared/{share_token}` (public share links), OAuth `state`-signed callbacks, and the webhooks below
+- WebSocket `/ws` authenticates via `?token=`; the yjs collab server reaches the API only through `/internal/collab/*`
+- Webhooks have their own schemes: `OBSIDIAN_WEBHOOK_SECRET`, Telegram secret-token header, GitHub `X-Hub-Signature-256` HMAC, Strava verify token
+- Internal traffic: API → ai-service uses `X-Internal-Secret: <INTERNAL_SECRET>`; the worker calls `/notes`/`/vault` with `Bearer <INTERNAL_API_TOKEN>`
+- Share links mint unguessable, revocable tokens with roles and optional expiration
 
 ## Network exposure
 
-- Only `frontend:3000` and `api:8000` publish to the host, bound to `127.0.0.1` by default (`BIND_ADDR` to change)
+- `frontend:3000`, `api:8000`, and `yjs:8003` publish to the host, bound to `127.0.0.1` by default (`BIND_ADDR` to change)
 - `ai-service:8002`, `worker:8001`, and `postgres:5432` are Compose-network only
+- `PUBLIC_API_URL` / `PUBLIC_YJS_URL` exist for split-host reverse-proxy setups
 
 ## Hardening
 
 - Security headers: CSP, `nosniff`, `frame-ancestors`
-- OAuth state nonces (CSRF) on Google, GitHub, Spotify, Strava flows
-- SSRF validation of web-push subscription endpoints
+- OAuth state nonces (CSRF) on Google, Gmail, GitHub, Spotify, Strava flows
+- SSRF validation of web-push subscription endpoints and the `GIT_SYNC_ALLOWED_HOSTS` allowlist
 - Rate limiting — 60/min anon, 120/min authenticated; `X-Forwarded-For` trusted only from `TRUSTED_PROXIES`
-- `.env` and backup dumps written 0600
+- `.env` and backup dumps written 0600; optional `BACKUP_ENCRYPTION_KEY` for dumps at rest
 - Vault path sanitization on all filesystem operations
-- Uploads: authenticated, mime-derived extensions, sanitized paths
+- Uploads: authenticated, mime-derived extensions, sanitized paths, size caps
 - First-run `/config/setup` is loopback-only and enforces a password policy
 
 ## Power management risk

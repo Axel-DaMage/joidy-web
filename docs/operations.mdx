@@ -1,6 +1,6 @@
 ---
 title: Operations
-description: The joidy CLI, backups, idle watchdog, power management, and monitoring.
+description: The joidy CLIs, backups, idle watchdog, power management, and monitoring.
 ---
 
 # Operations
@@ -8,18 +8,28 @@ description: The joidy CLI, backups, idle watchdog, power management, and monito
 ## The `joidy` CLI
 
 ```text
-joidy up        start the stack (auto port-fallback, up to 5 ports)
+joidy up        start the stack (port fallback for frontend/api, up to 5)
 joidy down      stop everything
-joidy sleep     stop containers, keep data
+joidy sleep     stop heavy services (ai-service, worker), keep data
 joidy wake      resume a slept stack
-joidy restart   restart services
+joidy restart   recreate containers (applies updated images)
+joidy update    pull latest images and recreate containers
+joidy pull      pull images + source without recreating
 joidy status    health overview
-joidy pull      pull images + source
-joidy logs      tail logs
+joidy logs [svc] tail logs (all services or one)
 joidy idle enable|disable|status   idle watchdog control
 joidy backup    manual pg_dump backup
 joidy restore <file> [--force]     restore a dump
+joidy doctor [--json]              env/stack health + documented failure modes
 joidy help
+```
+
+### Python CLI (agent-native)
+
+The Typer-based CLI in `cli/` mirrors the public API domain by domain (`notes`, `goals`, `ritual`, `focus`, `integrations`, …). Every command supports `--json`, and `joidy commands --json` emits a machine-readable command manifest:
+
+```bash
+pipx install 'git+https://github.com/Axel-DaMage/joidy#subdirectory=cli'
 ```
 
 ## Backups
@@ -27,12 +37,17 @@ joidy help
 - Sidecar container, enabled by default under `joidy up`
 - `pg_dump -Fc` compressed dumps into `data/backups/` (permissions 0600)
 - Schedule: `BACKUP_SCHEDULE` cron in `USER_TIMEZONE` (default `0 3 * * *`)
-- Retention: `BACKUP_RETENTION_DAYS=14` daily + `BACKUP_RETENTION_WEEKS=4` (Sundays)
+- Retention: `BACKUP_RETENTION_DAYS=14` daily + `BACKUP_RETENTION_WEEKS=4` weekly (`BACKUP_WEEKLY_DAY` picks the weekday)
+- Optional encryption at rest via `BACKUP_ENCRYPTION_KEY`; optional boot-time dump via `BACKUP_ON_START`
 - Verify with `make backup-verify` — round-trip restore into a throwaway DB
+
+## Vault git sync
+
+The worker can mirror the vault to a git remote — pull on startup, periodic commit/push loops, merge strategy, and a `GIT_SYNC_ALLOWED_HOSTS` allowlist. Configure via the `GIT_SYNC_*` env block and operate it through `/vault/git/*` endpoints. Off by default.
 
 ## Idle watchdog
 
-Auto-sleeps the stack after `JOIDY_IDLE_TIMEOUT` minutes without activity (default 15). An optional systemd user unit is available for wake-on-demand setups.
+Auto-sleeps the stack after `JOIDY_IDLE_TIMEOUT` minutes without activity (default 15). An optional systemd user unit (`scripts/joidy-idle-watchdog.service`) is available for wake-on-demand setups.
 
 ## Power management (opt-in)
 
@@ -45,7 +60,3 @@ Auto-sleeps the stack after `JOIDY_IDLE_TIMEOUT` minutes without activity (defau
 ## Migrations
 
 Alembic-managed; run automatically on API start, or manually with `make migrate`.
-
-## n8n
-
-`make n8n` starts the workflow container for Gmail sync (port `N8N_PORT` 5678, key `N8N_ENCRYPTION_KEY`).
