@@ -33,7 +33,7 @@ export function AudienceSection() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: '-80px' }}
               transition={{ duration: 0.4, delay: i * 0.08 }}
-              className={`group border border-[#1a1a1a] hover:border-[#333333] transition-all p-5 hover:bg-[#0a0a0a] flex flex-col items-center text-center ${colClass}`}
+              className={`group border border-[#1a1a1a] hover:border-[#333333] transition-colors p-5 hover:bg-[#0a0a0a] flex flex-col items-center text-center ${colClass}`}
             >
               <div className={`mb-3 text-white/70 transition-colors duration-300 ${colorClass}`}>
                 <Icon size={22} />

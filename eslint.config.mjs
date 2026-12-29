@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Agent worktrees are full repo copies — never lint them from here.
+    ".devin-worktrees/**",
+    ".playwright-mcp/**",
   ]),
 ]);
 

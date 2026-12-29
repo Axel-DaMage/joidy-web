@@ -33,7 +33,7 @@ export function PrivacySection() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: '-80px' }}
               transition={{ duration: 0.4, delay: 0.05 + i * 0.1 }}
-              className="border border-[#1a1a1a] hover:border-[#333333] transition-all p-6 flex flex-col items-center text-center"
+              className="border border-[#1a1a1a] hover:border-[#333333] transition-colors p-6 flex flex-col items-center text-center"
             >
               <div className="mb-4 text-white/80">
                 <Icon size={22} />

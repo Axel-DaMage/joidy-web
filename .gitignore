@@ -41,3 +41,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 .next.log
+
+# agent worktrees & test artifacts
+.devin-worktrees/
+.playwright-mcp/
