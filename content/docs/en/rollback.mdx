@@ -1,0 +1,98 @@
+---
+title: "Runbook — Release Backup and Rollback"
+description: "Operational procedure for taking a pre-release backup, verifying it"
+---
+Operational procedure for taking a pre-release backup, verifying it and
+rolling back a release if something goes wrong. Meant to be run **before**
+tagging: a rollback plan invented during an incident is not a plan.
+
+> **Golden rule:** the database rollback path is **restoring the
+> pre-release dump**. `alembic downgrade` is **not** the rollback route —
+> destructive migrations (drops, rewrites) are not reversible with data.
+
+## 1. Pre-release backup (mandatory)
+
+Run on **every installation** that will be updated, before applying the
+new tag:
+
+```bash
+make db-backup          # o `joidy backup`
+# produce data/backups/joidy-YYYYMMDD-HHMMSS.dump  (pg_dump -Fc)
+```
+
+Record the artifact (name, size in bytes, timestamp) in the release
+tracking issue. An unrecorded backup is a backup that does not exist.
+
+## 2. Restore verification (mandatory)
+
+A backup that was never restored is not verified. Two levels:
+
+```bash
+make backup-verify      # round-trip: dump → restore a joidy_test_restore → health check
+```
+
+Additional manual verification on a disposable DB:
+
+```bash
+docker exec joidy-postgres-1 psql -U joidy -c 'CREATE DATABASE joidy_test_restore2'
+docker exec -i joidy-postgres-1 pg_restore -U joidy -d joidy_test_restore2 < data/backups/<dump>.dump
+docker exec joidy-postgres-1 psql -U joidy -d joidy_test_restore2 -c '\dt'   # tablas presentes
+docker exec joidy-postgres-1 psql -U joidy -d joidy_test_restore2 \
+  -c 'SELECT count(*) FROM notes'                                          # conteos plausibles
+docker exec joidy-postgres-1 psql -U joidy -c 'DROP DATABASE joidy_test_restore2'
+```
+
+## 3. Release rollback
+
+If release `vX.Y.Z` fails on a real installation:
+
+```bash
+# 1. Volver al tag anterior (artefactos del release anterior)
+git checkout v<tag-anterior>
+#    (o pull de la imagen Docker del tag anterior, si aplica)
+
+# 2. Restaurar el dump tomado ANTES del release — NO alembic downgrade
+docker compose up -d postgres        # asegurar postgres arriba
+make db-restore FILE=data/backups/<dump-pre-release>.dump FORCE=1
+
+# 3. Levantar el stack con el código del tag anterior y verificar
+docker compose up -d
+curl -fsS http://localhost:8000/health
+```
+
+Notes:
+
+- `make db-restore` restores over the `joidy` DB — it requires `FORCE=1`
+  because it is destructive. Data written between the backup and the
+  rollback is lost.
+- If the release included schema migrations, the previous tag's code
+  **needs** the pre-release dump: the new schema is not backward
+  compatible.
+- Post-rollback verification: `GET /health` → 200, login, a note and a
+  streak.
+
+## 4. Pre-bump checks (drift that kills the boot)
+
+- **`.env` / `POSTGRES_PASSWORD`:** the password in `.env` must match the
+  one the `postgres_data` volume has (the password only applies on
+  `initdb`; a `.env` regenerated afterwards does not change the volume).
+  Drift → `FATAL: password authentication failed for user "joidy"` when
+  booting the API. Lossless fix:
+  ```bash
+  docker exec joidy-postgres-1 psql -U joidy -d joidy \
+    -c "ALTER USER joidy WITH PASSWORD '<valor en .env>'"
+  ```
+- **Lockfile placeholders:** `scripts/release_bump.sh --check "$(cat VERSION)"`
+  must report zero unexpanded `${...}` in
+  `frontend/package-lock.json` — regression covered by #1693/#1703; the
+  guard exists and must be run, not assumed.
+- **Alembic upgrade path:** the upgrade must be tested against a dump of
+  the previous release's schema (restored on a disposable DB), not on a
+  fresh DB — `alembic upgrade head` on the real schema is what runs in
+  production.
+
+## 5. Criteria for a "successful rollback"
+
+- `GET /health` → 200 with the previous tag's code.
+- The dump's tables are present and the counts are plausible.
+- Frontend serves `/` and a data view (`/notes`) with no console errors.

@@ -1,0 +1,724 @@
+---
+title: "Troubleshooting"
+description: "Docker is not installed or not in PATH."
+---
+## Metadata
+
+```yaml
+last_updated: 2026-12-27
+version: 2.4.4
+```
+
+---
+
+## 1. Startup Problems
+
+### 1.1 Docker Not Found
+
+**Symptom:**
+```
+bash: docker: command not found
+```
+
+**Cause:** Docker is not installed or is not in PATH.
+
+**Solution:**
+
+1. **Install Docker Desktop:**
+   - macOS: https://docs.docker.com/desktop/install/mac-install/
+   - Windows: https://docs.docker.com/desktop/install/windows-install/
+   - Linux: https://docs.docker.com/engine/install/
+
+2. **Verify installation:**
+   ```bash
+   docker --version
+   docker compose version
+   ```
+
+3. **Restart the terminal** after installing.
+
+---
+
+### 1.2 Port Already in Use
+
+**Symptom:**
+```
+Error response from daemon: port is already allocated
+```
+
+**Cause:** Another service is using the port.
+
+**Solution:**
+
+Edit `.env` and change the published ports (only `frontend` and `api`
+expose ports to the host):
+
+```env
+FRONTEND_PORT=3001
+API_PORT=8080
+```
+
+Ports 8001 (worker) and 8002 (ai-service) are **internal** to the compose
+network: they are not published to the host (#1277), so they cannot collide
+or be remapped with `.env` variables.
+
+Then restart:
+```bash
+make dev-reset
+```
+
+---
+
+### 1.3 .env File Not Found
+
+**Symptom:**
+```
+Error: .env file not found
+```
+
+**Cause:** The `.env` file does not exist.
+
+**Solution:**
+
+```bash
+make setup
+```
+
+This copies `.env.example` to `.env`.
+
+---
+
+### 1.4 OBSIDIAN_VAULT_PATH Not Set
+
+**Symptom:**
+```
+⚠ OBSIDIAN_VAULT_PATH not set in .env
+```
+
+**Cause:** The vault path is not configured.
+
+**Solution:**
+
+1. Edit `.env`:
+   ```env
+   OBSIDIAN_VAULT_PATH=/home/usuario/Documents/Obsidian
+   ```
+
+2. Or use the interactive setup:
+   ```bash
+   make start  # Linux/Mac
+   scripts/start.ps1   # Windows
+   ```
+
+---
+
+### 1.5 Common Windows Problems
+
+#### A. PowerShell script execution policy error (PSSecurityException)
+
+**Symptom:**
+```text
+joidy : No se puede cargar el archivo ...\joidy.ps1 porque la ejecución de scripts está deshabilitada en este sistema.
+```
+
+**Cause:** On Windows 10 and 11, the default execution policy for PowerShell scripts is `Restricted`.
+
+**Solution:**
+- Enable local script execution for your user:
+  ```powershell
+  Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+  ```
+- Or use the `joidy.cmd` shim executable from any terminal (CMD or PowerShell):
+  ```cmd
+  joidy.cmd up
+  ```
+- Or run explicitly with a temporary bypass:
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File scripts/start.ps1
+  ```
+
+#### B. Docker Desktop not responding or WSL 2 missing
+
+**Symptom:**
+```text
+failed to connect to the docker API at npipe:////./pipe/docker_engine
+✗ Docker daemon is not responding or Docker Desktop is not running.
+```
+
+**Cause:** Docker Desktop is not started, the terms of use were not accepted on first launch, or the WSL 2 backend is not installed.
+
+**Solution:**
+1. If WSL 2 is not installed, open PowerShell as Administrator and install WSL:
+   ```powershell
+   wsl --install
+   ```
+   Restart the machine if the installer asks for it.
+2. Start **Docker Desktop** from the Start Menu.
+3. If a window with the subscription agreement ("Docker Subscription Service Agreement") appears, click **Accept**.
+4. Wait for the Docker engine to fully start (the system tray icon will turn green: *Engine running*).
+
+#### C. Path format for Obsidian Vault on Windows
+
+**Symptom:** Syntax errors when mounting volumes in Docker Compose due to backslashes (`\`).
+
+**Solution:** In the `.env` file, use forward slashes (`/`) or relative paths with `~`:
+```env
+OBSIDIAN_VAULT_PATH=C:/Users/tu_usuario/Documents/Obsidian
+# o:
+OBSIDIAN_VAULT_PATH=~/Documents/Obsidian
+```
+
+---
+
+---
+
+## 2. API Problems
+
+### 2.1 Service 'api' Failed to Start
+
+**Symptom:**
+```
+api_1  | Error: Service failed to start
+```
+
+**Cause:** Database or migration error.
+
+**Solution:**
+
+1. View logs:
+   ```bash
+   make logs-api
+   ```
+
+2. Check DB:
+   ```bash
+   make db-health
+   ```
+
+3. Rebuild from scratch:
+   ```bash
+   make dev-reset
+   ```
+
+---
+
+### 2.2 GEMINI_API_KEY Not Configured
+
+**Symptom:**
+```
+⚠ GEMINI_API_KEY not set in .env
+```
+
+**Cause:** The Gemini API key is missing.
+
+**Solution:**
+
+1. Get a key: https://aistudio.google.com/app/apikey
+2. Edit `.env`:
+   ```env
+   GEMINI_API_KEY=AIzaSy...
+   ```
+3. Restart:
+   ```bash
+   make dev-reset
+   ```
+
+---
+
+### 2.3 Lock Errors in PostgreSQL (deadlock / lock timeout)
+
+**Symptom:**
+```
+psycopg2.errors.DeadlockDetected: deadlock detected
+```
+or
+```
+psycopg2.errors.LockNotAvailable: canceling statement due to lock timeout
+```
+
+**Cause:** The database is PostgreSQL 16 — it does not emit `database is locked`
+(that error was from SQLite, a removed architecture). A `deadlock detected`
+means two transactions are blocking each other; a `lock timeout` means a
+query waited too long for a lock held by another transaction.
+
+**Solution:**
+
+1. Retry the operation — PostgreSQL aborts one of the transactions in the
+   deadlock and the other continues, so retrying usually resolves it.
+2. If it keeps happening, check which process is holding locks:
+   ```bash
+   make logs-api
+   docker compose exec postgres psql -U joidy -d joidy -c \
+     "SELECT pid, state, query FROM pg_stat_activity WHERE state <> 'idle';"
+   ```
+3. Restart the services if a transaction got stuck:
+   ```bash
+   docker compose restart api worker
+   ```
+
+---
+
+### 2.4 Migrations Not Applied
+
+**Symptom:**
+```
+psycopg2.errors.UndefinedTable: relation "table_name" does not exist
+```
+
+**Cause:** Migrations were not run.
+
+**Solution:**
+
+```bash
+make migrate
+```
+
+Or check status:
+```bash
+make db-health
+```
+
+---
+
+### 2.5 Health Check Failed
+
+**Symptom:**
+```
+healthcheck failed
+```
+
+**Cause:** The API does not respond to the health check.
+
+**Solution:**
+
+```bash
+# Verificar manualmente
+curl http://localhost:8000/health
+
+# Ver logs
+make logs-api
+```
+
+---
+
+---
+
+## 3. Frontend Problems
+
+### 3.1 Cannot Connect to API
+
+**Symptom:**
+```
+Failed to fetch
+NetworkError
+```
+
+**Cause:** The frontend cannot communicate with the API.
+
+**Solution:**
+
+1. Verify the API is running:
+   ```bash
+   make logs-api
+   ```
+
+2. Check `VITE_API_URL` — it is an environment variable of the `frontend`
+   container (derived from `API_PORT` in `.env`), not of the host shell:
+   ```bash
+   docker compose exec frontend env | grep VITE_API_URL
+   # Debe ser: http://localhost:8000 (o el valor de API_PORT)
+   ```
+
+3. Restart services:
+   ```bash
+   make dev-reset
+   ```
+
+---
+
+### 3.2 Module Not Found
+
+**Symptom:**
+```
+Cannot find module './lib/...'
+```
+
+**Cause:** Dependencies not installed.
+
+**Solution:**
+
+```bash
+cd frontend
+npm install
+```
+
+---
+
+### 3.3 TypeScript Errors
+
+**Symptom:**
+```
+Type error: ...
+```
+
+**Solution:**
+
+```bash
+cd frontend
+npm run check
+```
+
+---
+
+### 3.4 Frontend container crash-loop / dead UI (`.svelte-kit` EACCES)
+
+**Symptom:**
+- `make dev` starts but the UI at `http://localhost:3000` doesn't load (infinite
+  loading or connection refused).
+- `docker compose ps` shows the `frontend` container as `unhealthy` (with the
+  `docker-compose.dev.yml` healthcheck).
+- The frontend logs show a permissions error when running `svelte-kit sync`:
+  ```
+  ERROR EACCES: permission denied, open '/app/.svelte-kit/env.d.ts'
+  ```
+- Nothing looks broken if you only check `make dev` (the container restart-loops).
+
+**Cause:** `frontend/.svelte-kit` became owned by `root` (or another UID) on the
+host, so `svelte-kit sync` cannot rewrite `env.d.ts` and Vite never comes up.
+Since #886 the dev containers run with the host UID/GID, so this **no longer
+happens on fresh starts** — it only appears on checkouts inherited from before
+the fix or if `sudo` was run against the tree.
+
+**Solution:**
+
+1. Check `.svelte-kit` ownership:
+   ```bash
+   ls -la frontend/.svelte-kit | head
+   ```
+
+2. Give ownership back to your user (**one-time** cleanup, the healthcheck will
+   clear itself):
+   ```bash
+   sudo chown -R "$(id -u):$(id -g)" frontend/.svelte-kit
+   ```
+
+3. Restart the frontend:
+   ```bash
+   docker compose restart frontend
+   ```
+
+4. Verify:
+   ```bash
+   docker compose ps
+   docker compose logs frontend
+   ```
+
+**Prevention:** Since #886 `make dev` passes your UID/GID to the dev containers,
+so `frontend/.svelte-kit` is generated owned by your user and `sudo` is **never
+needed again**. `make fix-permissions` doesn't require `sudo` either.
+`make doctor` still detects a non-writable (inherited) `.svelte-kit` before
+bringing the stack up.
+
+---
+
+## 4. Worker Problems
+
+### 4.1 Vault Path Does Not Exist
+
+**Symptom:**
+```
+FileNotFoundError: /vault
+```
+
+**Cause:** The vault path in OBSIDIAN_VAULT_PATH is invalid.
+
+**Solution:**
+
+1. Verify the path exists:
+   ```bash
+   ls -la /path/to/vault
+   ```
+
+2. Use an absolute path (not relative):
+   ```env
+   OBSIDIAN_VAULT_PATH=/home/user/Documents/Obsidian
+   ```
+
+3. Update `.env` and restart:
+   ```bash
+   make dev-reset
+   ```
+
+---
+
+### 4.2 Permission Denied on Vault
+
+**Symptom:**
+```
+PermissionError: [Errno 13] Permission denied
+```
+
+**Cause:** The worker does not have read permissions.
+
+**Solution:**
+
+```bash
+# Linux: dar permisos
+chmod -R 755 /path/to/vault
+
+# O cambiar owner
+sudo chown -R $USER:$USER /path/to/vault
+```
+
+---
+
+### 4.3 Notes Not Syncing
+
+**Symptom:** Obsidian notes do not appear in Joidy.
+
+**Solution:**
+
+1. Check worker logs:
+   ```bash
+   make logs-worker
+   ```
+
+2. Check vault mount:
+   ```bash
+   docker compose exec worker ls -la /vault
+   ```
+
+3. The worker's watcher automatically syncs the vault's `.md` files with a
+   ~2-second debounce — **there is no manual sync endpoint** (the only
+   `/vault/*` API endpoints trigger writes of generated files, not a rescan).
+   Check in the logs that the watcher is processing the changes:
+   ```bash
+   make logs-worker
+   ```
+
+   If the worker logs no events when editing a note, restart it:
+   ```bash
+   docker compose restart worker
+   ```
+
+---
+
+---
+
+## 5. AI Service Problems
+
+### 5.1 Rate Limit Exceeded
+
+**Symptom:**
+```
+429 Too Many Requests
+Rate limit exceeded
+```
+
+**Cause:** Too many requests to the Gemini API.
+
+**Solution:**
+
+1. Wait one minute
+2. Reduce automatic classification usage
+3. View details:
+   ```bash
+   make logs-ai
+   ```
+
+---
+
+### 5.2 Invalid API Key
+
+**Symptom:**
+```
+400 Bad Request
+Invalid API key
+```
+
+**Cause:** The Gemini API key is invalid or revoked.
+
+**Solution:**
+
+1. Verify in Google AI Studio: https://aistudio.google.com/
+2. If revoked, create a new one
+3. Update `.env`:
+   ```env
+   GEMINI_API_KEY=NuevaKey
+   ```
+4. Restart:
+   ```bash
+   make dev-reset
+   ```
+
+---
+
+### 5.3 AI Service Unreachable
+
+**Symptom:**
+```
+Connection refused to ai-service:8002
+```
+
+**Solution:**
+
+```bash
+make logs-ai
+# Verificar que el servicio esté corriendo
+```
+
+---
+
+---
+
+## 6. Database Problems
+
+### 6.1 Table Not Found
+
+**Symptom:**
+```
+psycopg2.errors.UndefinedTable: relation "table_name" does not exist
+```
+
+**Cause:** Migrations not applied or corrupt database.
+
+**Solution:**
+
+```bash
+make migrate
+make db-health
+```
+
+Or rebuild (deletes data):
+```bash
+make dev-reset
+```
+
+---
+
+### 6.2 Integrity Constraint Failed
+
+**Symptom:**
+```
+psycopg2.errors.ForeignKeyViolation: insert or update on table "..." violates foreign key constraint
+```
+
+**Cause:** Foreign key violation.
+
+**Solution:**
+
+The code uses CASCADE deletes. This should not happen. Report it as a bug with logs.
+
+---
+
+### 6.3 Database Corrupted
+
+**Symptom:**
+```
+ERROR: data page checksum verification failed
+```
+
+**Solution:**
+
+1. Back up the volume:
+   ```bash
+   joidy backup   # dump comprimido en data/backups/
+   ```
+
+2. Delete and recreate:
+   ```bash
+   docker compose down -v
+   make dev-reset
+   ```
+
+3. Restore if there's a backup:
+   ```bash
+   joidy restore data/backups/joidy-YYYYMMDD-HHMMSS.dump --force
+   ```
+
+---
+
+---
+
+## 7. Diagnostic Commands
+
+### 7.1 Check Service Health
+
+```bash
+# API
+curl http://localhost:8000/health
+
+# Verificar DB
+make db-health
+```
+
+### 7.2 View Logs
+
+```bash
+# Todos los servicios
+make logs
+
+# Solo errores
+make logs 2>&1 | grep -i error
+
+# Específicos
+make logs-api
+make logs-ai
+make logs-worker
+```
+
+### 7.3 Restart From Scratch
+
+```bash
+make dev-reset
+```
+
+---
+
+---
+
+## 8. Information for Bugs
+
+When reporting a problem, include:
+
+1. **Operating system:** `uname -a`
+2. **Docker:** `docker --version` and `docker compose version`
+3. **Log output:** `make logs`
+4. **.env contents** (without sensitive keys):
+   ```bash
+   cat .env | grep -v KEY
+   ```
+5. **Steps to reproduce**
+6. **Expected vs actual behavior**
+
+---
+
+---
+
+## 9. Quick Fixes
+
+### 9.1 Full Reset
+
+```bash
+make dev-reset
+```
+
+### 9.2 API Only
+
+```bash
+docker compose restart api
+```
+
+### 9.3 Frontend Only
+
+```bash
+docker compose restart frontend
+```
+
+### 9.4 Check Ports
+
+```bash
+# Solo :3000 (frontend) y :8000 (api) se publican al host; 8001/8002 son
+# internos de la red de compose (#1277) y nunca aparecerán aquí.
+lsof -i :3000 -i :8000
+```

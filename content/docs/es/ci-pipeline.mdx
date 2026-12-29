@@ -1,0 +1,229 @@
+---
+title: "Política del Pipeline de CI"
+description: "Cómo está estructurado .github/workflows/ci.yml y por qué. Escrito para #1464 —"
+---
+<!--
+SPDX-FileCopyrightText: 2025 D4MAG3_WIZ4RD and contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+
+Cómo está estructurado `.github/workflows/ci.yml` y por qué. Escrito para #1464 —
+la caída de noviembre de 2026 en la que ninguna ejecución de CI de `development`
+se completó durante ~2 semanas (~119+ commits sin verificar).
+
+## Qué estaba realmente mal (post-mortem de #1464)
+
+Dos problemas distintos se confundieron como «cada ejecución se cancela»:
+
+1. **Ejecuciones de push reemplazadas** — corregido antes por #1336:
+   `cancel-in-progress` ahora es `true` solo para eventos `pull_request`.
+   Las ejecuciones de push en `main`/`development` **se encolan** en lugar de
+   cancelarse entre sí. Advertencia al leer `gh run list`: GitHub mantiene
+   como máximo **una ejecución pendiente por grupo de concurrencia**, así que
+   durante una tormenta de merges cada nuevo push cancela la ejecución
+   *previamente encolada* — esas aparecen como `cancelled` con duraciones
+   cortas. Es lo esperado y deseable: el commit más reciente es el que se
+   verifica.
+
+2. **El job de Playwright agotaba el tiempo** — el verdadero culpable.
+   `workers: 1` en `playwright.config.ts` bajo `CI` ejecutaba ~230 tests en
+   15 archivos spec **en serie** en un solo runner. La suite superó el
+   `timeout-minutes: 30` del job; la etapa e2e de cada ejecución de push
+   moría a los ~30m30s y la ejecución quedaba registrada como `cancelled`.
+   Todos los demás jobs terminaban en ~2 minutos.
+
+## Estructura actual
+
+| Job | Propósito | Típico |
+|-----|-----------|--------|
+| `api-lint` | compileall, ruff, mypy, ratchet de baseline, round-trip de alembic, pytest + cobertura (mínimo 85%), re-ejecución con .env poblado | ~2 min |
+| `ai-service-test` | pytest + cobertura (mínimo 80%) | ~1 min |
+| `frontend-check` | `npm run check`, eslint, build de producción, vitest | ~2 min |
+| `cli-tests` | tests unitarios de CLI | <1 min |
+| `docker-build` | construir 4 imágenes, levantar stack, salud de la API | ~1.5 min |
+| `e2e-plan` | decidir alcance de e2e + número de shards | ~15 s |
+| `frontend-e2e` | Playwright, matriz sharded | ~5-10 min de reloj |
+| `security` | bandit, pip-audit ×3, npm audit, trivy | ~1 min |
+| `sbom` | SBOM de fuente + vista previa de política de licencias | <1 min |
+| `docs-check` | enlaces/rutas rotos en docs, cobertura de `.env.example`, paridad de claves de locale, advertencias de schema-doc | <15 s |
+
+`frontend-e2e` es la ruta crítica; todo lo demás está por debajo de ~2.5 min.
+
+## Política de sharding de e2e
+
+- **`e2e-plan`** calcula el diff del evento y emite `run`, `specs`, `shards`
+  (array JSON de la matriz).
+- **Push a `main`/`development`**: la **suite completa** salvo que sea solo
+  docs — la verificación post-merge permanece completa — dividida en
+  `SHARD_COUNT` (1 por defecto) etapas paralelas vía
+  `npx playwright test --shard=n/M`. Cada shard levanta su **propio** stack
+  de docker + Postgres, así que los tests siguen siendo en serie por shard
+  (`workers: 1`, acorde a la postura de CI de la config) y totalmente
+  aislados.
+- **Pull requests**: smoke + specs con alcance por ruta en **una sola etapa**
+  (`src/routes/<dir>/` → `e2e/<dir>.spec.ts`, mismo mapeo que #1255), salvo
+  que haya cambiado código frontend compartido (`src/lib`, layout raíz,
+  `e2e/`, config de playwright, archivos de paquetes) **o** los propios
+  workflows/actions (`.github/workflows/`, `.github/actions/` — CI
+  auto-prueba la suite completa) — en ese caso, la suite completa sharded.
+- **Diffs de solo docs/metadatos**: e2e se **omite** — ver
+  [Cambios de solo documentación](#cambios-de-solo-documentación-2031).
+- **Diff fallido/vacío** (p. ej. un error de la compare API, o 300+ archivos
+  cambiados, que la API trunca):
+  el valor seguro por defecto es la **suite completa** — un diff desconocido
+  nunca se acota ni se omite.
+- El diff proviene de la **compare API** (`/compare/{base}...{head}`), no de
+  `git diff`: un checkout de profundidad 1 más un fetch de base de
+  profundidad 1 no tiene merge base, así que el antiguo
+  `git diff origin/base...HEAD` en línea fallaba silenciosamente y cada PR
+  ejecutaba solo smoke sin que se notara (el scoping por ruta de #1255 nunca
+  llegó a activarse). Basta con GITHUB_TOKEN — sin secretos de usuario.
+
+### Ajuste
+
+Desde #2011 la suite es una capa delgada de solo navegador: 18 tests (menos
+de un minuto en serie, medido localmente) que cubren lo que jsdom no puede —
+drag & drop real con `DataTransfer`, canvas, desbordamiento de layout,
+cableado del app shell y algunas rutas de escritura. El estado de modales,
+filtros, búsqueda y estructura de página pertenecen a vitest
+(`src/routes/**/page.test.ts`, helpers en `src/lib/testing/`). Los ~4 min
+de setup fijo por etapa (build de imágenes + arranque del stack) superan a
+los propios tests, de ahí un solo shard — eran 12 antes de la migración.
+Si una etapa de shard empieza a acercarse al límite del step, sube
+`SHARD_COUNT` en `e2e-plan` — **no** subas los `workers` de Playwright:
+los tests comparten la API + DB del shard y solo se garantiza seguridad
+en serie.
+
+Límites de fallo (#1701): `maxFailures: 8` (solo CI, cuenta un test solo
+tras agotar sus reintentos) detiene una etapa sistemáticamente rota tras
+~9-10 min de timeouts en lugar de correr hasta el tope del job; el
+`timeout-minutes: 15` del step e2e queda por debajo del
+`timeout-minutes: 20` del job, así que una etapa desbocada **falla** —
+se suben los artefactos, el stack se derriba — en lugar de quedar
+**cancelada** sin diagnósticos.
+
+Los artefactos son por shard (`playwright-report-<n>`) porque
+`upload-artifact` v4+ rechaza nombres duplicados entre etapas paralelas.
+
+## Cambios de solo documentación (#2031)
+
+`.github/actions/detect-docs-only` decide si un push o PR toca solo
+documentación o metadatos: `docs/`, `*.md`, `LICENSE*`, `NOTICE*`,
+`CHANGELOG*`, `CODEOWNERS`, `.gitignore`, `.gitattributes`, `.mailmap`,
+`.editorconfig`, `.trivyignore`, `.pre-commit-config.yaml`, `REUSE.toml`,
+`.reuse/`, `aur/`. Cualquier otra ruta mantiene el gating normal. Para
+cambiar la lista, edita `detect.sh` ahí; tanto `ci.yml` como `codeql.yml`
+lo leen.
+
+| En un cambio de solo documentación | Jobs |
+|------------------------------------|------|
+| Siempre se ejecutan | `docs-check`, `version-consistency`, `e2e-plan`, REUSE Lint |
+| Se ejecutan solo si cambió su propia entrada | `API Tests (populated .env)` (`docs/api.md`), `api-lint` (`docs/configuration.md`, `.pre-commit-config.yaml`), `security` (`.trivyignore`), `sbom` (`REUSE.toml`, `LICENSES/`), `api-lint`/`api-mypy`/`security`/`cli-tests` para un README dentro de sus directorios |
+| Omitidos | Otros tests de API, tests de ai-service, `frontend-check`, `docker-build`, `frontend-e2e`, análisis de CodeQL |
+
+- **Los cambios de CI nunca son de solo documentación.** Cualquier archivo
+  bajo `.github/workflows/` o `.github/actions/` cuenta como tocar todas
+  las áreas de `ci.yml`, y CodeQL se ejecuta.
+- **Los pushes difieren contra la última ejecución de push verde** del mismo
+  workflow en esa rama, no contra el tip anterior. Las ejecuciones de push
+  encoladas se reemplazan (ver arriba), así que un push de docs puede ser
+  la primera ejecución en ver commits de código anteriores; entonces corre
+  completa. Esto también mantiene honesta la puerta de release: un commit
+  de docs sobre un commit de código rojo no puede poner CI en verde
+  omitiendo.
+- **Desconocido significa CI completo**: errores de API, 300+ archivos, sin
+  ejecución verde previa, o un push non-fast-forward. Un rename cuenta tanto
+  su ruta vieja como la nueva.
+- **El schedule semanal de CodeQL siempre escanea.**
+
+### Checks requeridos y omisión
+
+Los rulesets requieren 14 contextos de check (listados en `AGENTS.md`, #1252).
+Cómo se omite un job decide si un PR aún puede mergearse:
+
+| Mecanismo de omisión | Resultado del check requerido | Se usa |
+|----------------------|-------------------------------|--------|
+| `paths` / `paths-ignore` a nivel de workflow | Nunca se reporta; queda pendiente y bloquea el merge | No, solo para workflows no requeridos (`dist-smoke.yml`) |
+| `if` a nivel de job | Reportado como omitido, lo cual satisface la regla | jobs de `ci.yml` |
+| `if` a nivel de job en un job de matriz | El nombre no se expande, así que `Analyze (python)` nunca se reporta y bloquea el merge | No |
+| `if` a nivel de step | El job tiene éxito bajo su nombre normal | `codeql.yml` |
+
+`release.yml` también necesita una ejecución completada de `ci.yml` para el
+commit liberado, algo que `paths-ignore` no crearía.
+
+## Por qué no artefactos de imagen compartidos
+
+`docker-build` y cada etapa de `frontend-e2e` construyen las mismas 4
+imágenes de servicio, pero cada etapa es un runner separado y la caché de
+BuildKit de GitHub Actions (`type=gha`, scopes por servicio) convierte la
+reconstrucción en un acierto de caché de ~1 min. `docker save` +
+`upload-artifact` movería ~1-2 GB por etapa (más lento), y subir a un
+registry necesitaría credenciales `packages: write` — no disponibles para
+ejecuciones de PRs de forks, que por política deben permanecer libres de
+secretos. Las acciones compuestas en `.github/actions/`
+(`build-joidy-images`, `boot-joidy-stack`) mantienen las definiciones
+compartidas para que tags/env/health-checks no diverjan entre jobs.
+
+## Puerta de release
+
+`release.yml` se niega a etiquetar un commit cuyo CI no está en verde:
+
+- Antes de calcular la versión, el job de release consulta la REST API por
+  la última ejecución de CI en `github.sha` (`actions/workflows/ci.yml/runs?
+  head_sha=…`, requiere `actions: read`).
+- Espera hasta 45 min a que la ejecución se complete, luego requiere
+  `conclusion == success`. `failure`, `cancelled`, ejecuciones agotadas por
+  tiempo y ausentes, todas rechazan el release.
+- Como un push a `main` dispara CI y Release simultáneamente, la puerta
+  normalmente espera ~10 min a la ejecución de CI en vuelo — esto es lo que
+  hace que funcione igual para merges, squashes y commits directos (una
+  búsqueda de «la ejecución de development» se pierde los commits de merge
+  recién hechos).
+- Para liberar tras un CI en rojo: corrige el fallo, consigue una ejecución
+  de CI verde en el commit objetivo, luego re-push o re-dispatch — la
+  puerta reevalúa el mismo commit.
+
+Esto reemplaza depender de que «el CI estuviera en verde justo al mergear»:
+con encolado (no cancelación) para las ejecuciones de push, una ejecución
+verde completada sobre el commit liberado ahora sí es alcanzable.
+
+## Prevención de drift en la documentación
+
+El job `docs-check` ejecuta `scripts/check_docs.py` (stdlib de Python puro,
+sin Docker) y también está incluido en `make lint` (`scripts/lint.sh`) o de
+forma independiente vía `make docs-check`. Realiza cuatro comprobaciones
+mecánicas:
+
+1. **Referencias doc-código y enlaces relativos** — escanea `docs/**/*.md`
+   y `AGENTS.md` (fuera de bloques de código cercados) para verificar que
+   los enlaces Markdown relativos y las referencias a rutas del
+   repo/componentes/rutas existen en disco.
+2. **Cobertura de variables de entorno** — compara los nombres de variables
+   de `.env.example` contra `docs/configuration.md`. Los internals
+   intencionadamente no documentados pertenecen a
+   `scripts/docs_env_allowlist.txt`.
+3. **Paridad de claves de locale** — afirma paridad exacta de claves entre
+   `frontend/src/locales/en/common.json` y
+   `frontend/src/locales/es/common.json`.
+4. **Cobertura schema-doc (solo advertencias)** — compara las definiciones
+   de `__tablename__` en `api/models/` contra `docs/database.md` e imprime
+   advertencias informativas sin fallar el job.
+
+La deuda preexistente de las comprobaciones 1 y 2 está fijada en
+`scripts/docs_baseline.txt` usando el mismo patrón de ratchet que
+`scripts/check_quality_baselines.py`: CI falla si se introduce drift nuevo
+**o** si se corrige deuda del baseline sin ajustar el baseline vía
+`python3 scripts/check_docs.py --update`.
+
+## Seguridad ante forks
+
+La política del repo ejecuta workflows en PRs de forks sin aprobación.
+Por lo tanto:
+
+- Ningún job disparado por PR usa secretos ni permisos de escritura; cada
+  job declara `permissions: contents: read`.
+- El `actions: read` de la puerta de release solo existe en `release.yml`,
+  que nunca se dispara en PRs.
+- Los shards de Playwright no usan secretos; el stack de cada etapa es
+  efímero.

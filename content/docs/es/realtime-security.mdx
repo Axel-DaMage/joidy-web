@@ -1,0 +1,80 @@
+---
+title: "Funcionalidades de Tiempo Real y Seguridad"
+description: "Este documento describe la arquitectura técnica y el uso de la reactividad en tiempo real de extremo a extremo, el manejo global de errores, el seguimiento visual de…"
+---
+Este documento describe la arquitectura técnica y el uso de los subsistemas de reactividad en tiempo real de extremo a extremo, manejo global de errores, seguimiento visual de conectividad y rate limiting avanzado implementados en Joidy.
+
+---
+
+## ⚡ 1. Reactividad en Tiempo Real de Extremo a Extremo (WebSockets)
+
+Para lograr actualizaciones instantáneas en todo el espacio de trabajo de conocimiento personal, Joidy establece una conexión WebSocket persistente entre SvelteKit y FastAPI.
+
+### 1.1 Arquitectura del Backend
+
+- **Ruta:** [api/routers/websocket.py](https://github.com/Axel-DaMage/joidy/blob/development/api/routers/websocket.py)
+- **Gestor de conexiones:** una única instancia a nivel de módulo `manager` de `ConnectionManager` acepta sockets WebSocket de clientes, rastrea las conexiones activas, maneja las llamadas heartbeat `ping/pong` y difunde mensajes JSON a todos los clientes a la escucha con limpieza automática de conexiones.
+- **Integración con servicios:** los difusores (broadcasters) están desacoplados de los módulos específicos de HTTP y se invocan directamente dentro de los servicios centrales de mutación de base de datos. Para invocar el broadcasting asíncrono de FastAPI desde código síncrono de servicios SQLAlchemy, Joidy usa funciones envoltorio asíncronas no bloqueantes:
+  ```python
+  def broadcast_xp_gained(xp: int, total_xp: int):
+      try:
+          loop = asyncio.get_running_loop()
+          if loop.is_running():
+              loop.create_task(notify_xp_gained(xp, total_xp))
+      except RuntimeError:
+          pass
+  ```
+- **Disparadores de difusión:**
+  - `process_event` ([gamification_engine.py](https://github.com/Axel-DaMage/joidy/blob/development/api/services/gamification_engine.py)): centraliza la difusión de ganancias de XP (`xp_gained`) y cambios de racha (`streak_updated`) automáticamente tras los commits de las transacciones.
+  - `create_note` y `update_note` ([note_service.py](https://github.com/Axel-DaMage/joidy/blob/development/api/services/note_service.py)): transmiten eventos de notas (`note_created` y `note_updated`) justo después de guardar, permitiendo que otros dispositivos o procesos en segundo plano (como el watcher del vault de Obsidian) disparen actualizaciones HMR en la UI.
+
+### 1.2 Integración del Frontend
+
+- **Ruta:** [+layout.svelte](https://github.com/Axel-DaMage/joidy/blob/development/frontend/src/routes/+layout.svelte)
+- **Gestión del ciclo de vida:** en `onMount`, Svelte inicia una conexión `connectWS()` usando la variable de entorno configurada `VITE_API_URL`. Cuenta con un mecanismo robusto de reconexión con backoff exponencial ante caídas, y cierra automáticamente el handle del WebSocket al destruir/descargar el componente.
+- **Manejadores del cliente:**
+  - `note_created` / `note_updated`: muestra una notificación de éxito/info y llama a `loadNotes()` para refrescar los stores de Svelte.
+  - `xp_gained`: dispara la animación flotante de XP y llama a `loadStats()` para refrescar las métricas globales.
+  - `streak_updated`: dispara una insignia de fuego brillante de la racha diaria.
+
+---
+
+## 🛡️ 2. Middleware Avanzado de Rate Limiting
+
+Para proteger la REST API contra fuerza bruta, scraping o bucles, Joidy aplica rate limiting de ventana deslizante.
+
+- **Ruta:** [api/middleware/rate_limit.py](https://github.com/Axel-DaMage/joidy/blob/development/api/middleware/rate_limit.py)
+- **Identificación flexible de peticiones:** en lugar de límites globales simples o puramente por IP, el limitador deriva la identidad de las credenciales validadas:
+  1. `Authorization: Bearer <token>`: los JWT válidos se indexan por su claim `sub` (`user:<sub>`); el token interno de servicio obtiene su propio bucket `token:internal`. Los tokens falsificados o expirados caen al bucket por IP, de modo que no pueden acuñar cuotas nuevas.
+  2. `Client IP` (respaldo): se resuelve vía `X-Forwarded-For` solo cuando el peer directo es un proxy confiable configurado (`TRUSTED_PROXIES`); en caso contrario, la dirección de socket directa, como `ip:<host>`.
+  - `X-API-Key` intencionalmente **no** se honra: no es una credencial de autenticación en ninguna parte de la API.
+- **Estado acotado:** las ventanas de rate-limit viven en un mapa LRU con un tope duro de ~10k entradas y un barrido periódico de ventanas muertas; las muestras de timing por clave usan buffers circulares de tamaño fijo, y las etiquetas de métricas colapsan rutas/métodos desconocidos en una única serie `other` — una avalancha de peticiones no puede agotar la memoria ni la cardinalidad de Prometheus.
+- **Límites dinámicos por nivel:**
+  - **Tráfico anónimo / por IP:** aplica un límite seguro de `60 requests per minute`.
+  - **Claves autenticadas / tokens Bearer:** otorga un límite mayor de `5000 requests per minute`.
+- **Cabeceras de retroalimentación al cliente:** las respuestas exitosas añaden `X-RateLimit-Limit` y `X-RateLimit-Remaining` para mantener a los clientes informados sobre sus cuotas actuales, devolviendo un cuerpo de error JSON detallado con código `429 Too Many Requests` al agotarse el límite.
+
+---
+
+## 🔍 3. Intercepción Global de Errores
+
+Un interceptor unificado simplifica la lógica de las páginas Svelte al manejar globalmente las caídas de conexión y los problemas del servidor.
+
+- **Ruta:** [api.ts](https://github.com/Axel-DaMage/joidy/blob/development/frontend/src/lib/api.ts) y [notifications.ts](https://github.com/Axel-DaMage/joidy/blob/development/frontend/src/lib/stores/notifications.ts)
+- **Toasts desacoplados:** el store de notificaciones (`notifications.ts`) está completamente aislado para resolver importaciones circulares entre el wrapper de peticiones HTTP y los stores de estadísticas. Implementa el tipo de toast `'error'` mapeado a un icono de advertencia `AlertTriangle` en [Toast.svelte](https://github.com/Axel-DaMage/joidy/blob/development/frontend/src/lib/components/Toast.svelte).
+- **Wrapper interceptor genérico `req()`:**
+  - **Fallos de red:** captura `TypeError` o fallos de socket, lanzando una notificación unificada `Error de red. No se pudo conectar con el servidor.`.
+  - **Sesión expirada (401):** dispara `session.logout()` para limpiar de forma segura el estado en caché y muestra un toast de advertencia de sesión expirada.
+  - **Errores del lado del servidor (400-500+):** parsea automáticamente el payload de la respuesta, extrae los mensajes y muestra un popup de error visual detallado.
+
+---
+
+## 📡 4. Indicador Glassmorphic de Conectividad
+
+Una insignia premium de conectividad muestra indicadores visuales correspondientes a los cambios de red del navegador.
+
+- **Ruta:** [+layout.svelte](https://github.com/Axel-DaMage/joidy/blob/development/frontend/src/routes/+layout.svelte)
+- **Reactividad:** se suscribe a los stores globales de conexión `isOnline` y `wasOffline`.
+- **Estilo premium:** usa un tema de glassmorphism (`backdrop-filter`) con colores armoniosos:
+  - **Estado sin conexión:** un punto rojo pulsante y brillante (keyframes `red-pulse`) con un overlay que dice `Sin conexión`.
+  - **Estado restablecido:** una píldora verde pulsante temporal que dice `Conectado` y desaparece fluidamente usando las transiciones `fade` de Svelte tras 4 segundos de reconexión exitosa.

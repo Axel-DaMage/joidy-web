@@ -1,0 +1,126 @@
+---
+title: "Complete Documentation"
+description: "Joidy is a personal knowledge management system that integrates:"
+---
+<p align="center">
+  <img src="/docs-assets/joidy-mark.svg" alt="Joidy" width="72" />
+</p>
+
+
+## Metadata
+
+```yaml
+project: Joidy
+type: Sistema de Gestión del Conocimiento con Gamificación
+version: 2.4.4
+framework: Monorepo Docker
+docs_version: 2.0
+```
+
+---
+
+## Overview
+
+Joidy is a personal knowledge management system that integrates:
+- Note management with Obsidian sync
+- Knowledge graph based on tags and co-occurrences
+- Goal system with multiple time horizons
+- Personal streaks with check-ins and freezes
+- Gamification with XP, levels and plant evolution
+- AI for embeddings, classification and semantic search
+
+---
+
+## Documentation Index
+
+### Main Documentation
+
+| # | Document | Description |
+|---|-----------|-------------|
+| 1 | [Architecture](/docs/architecture) | System overview, services, database and communication |
+| 2 | [API Reference](/docs/api) | Authentication, endpoint index generated from OpenAPI, response codes |
+| 3 | [Database](/docs/database) | Table schema, ORM models, migrations, indexes |
+| 4 | [Frontend](/docs/frontend) | Routes, components, stores, API client, styles |
+| 5 | [Worker](/docs/worker) | Vault watcher, daily writer, async tasks |
+| 6 | [AI Service](/docs/ai-service) | Embeddings, classification, RAG, Gemini |
+| 7 | [Configuration](/docs/configuration) | Environment variables, config files |
+| 8 | [Gamification](/docs/gamification) | XP, levels, streaks, plant, milestones |
+| 9 | [Development](/docs/development) | Developer guide |
+| 10 | [Troubleshooting](/docs/troubleshooting) | Common errors and solutions |
+
+### Guides and References
+
+| # | Document | Description |
+|---|-----------|-------------|
+| 11 | [Accessibility](/docs/a11y) | WCAG 2.1 AA criteria, a11y patterns applied in the frontend |
+| 12 | [Internationalization](/docs/i18n) | svelte-i18n: `locales/<lang>/common.json` catalogs, keys and how to add languages |
+| 13 | [Style Guide](/docs/style-guide) | Code conventions for frontend and backend |
+| 14 | [Monitoring](/docs/monitoring) | Prometheus metrics, `/metrics` endpoint, Grafana |
+| 15 | [Community](/docs/community) | Participation channels, contributions, code of conduct |
+| 16 | [Real-Time & Security](/docs/realtime-security) | WebSockets, error handling, rate limiting, security |
+| 17 | [Security Compliance](/docs/security-compliance) | CRA (EU 2024/2847) and EU AI Act self-assessment, vulnerability policy, gap assessment |
+| 18 | [Desktop](/docs/desktop) | Tauri 2 desktop app (Linux/Windows), installation, auto-update and signing |
+
+### Architecture Decision Records
+
+| # | Document | Description |
+|---|-----------|-------------|
+| 19 | [ADRs](/docs/adr) | Architecture Decision Records index |
+
+---
+
+## Quick Start
+
+### Linux/Mac
+
+```bash
+make start
+```
+
+### Windows
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/start.ps1
+```
+
+---
+
+## Services
+
+| Service | Port | Framework | Description |
+|----------|--------|-----------|-------------|
+| Frontend | 3000 | SvelteKit | User interface |
+| API | 8000 | FastAPI | REST backend |
+| AI Service | 8002 | FastAPI | Embeddings and classification |
+| Worker | 8001 | Python asyncio | Background tasks |
+
+---
+
+## Useful Links
+
+| Resource | URL |
+|---------|-----|
+| Web App | http://localhost:3000 |
+| API Docs | http://localhost:8000/docs |
+| GitHub | https://github.com/Axel-DaMage/joidy |
+
+---
+
+## Development Commands
+
+```bash
+# Iniciar
+make dev
+
+# Logs
+make logs
+
+# Detener
+make stop
+
+# Reiniciar desde cero
+make dev-reset
+
+# Verificar DB
+make db-health
+```
