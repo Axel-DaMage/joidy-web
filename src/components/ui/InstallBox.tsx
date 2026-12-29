@@ -72,7 +72,7 @@ export function InstallBox({ className = "" }: { className?: string }) {
 
   return (
     <div
-      className={`flex flex-col w-full bg-[#050505]/80 backdrop-blur-sm border border-[#1a1a1a] hover:border-[#333333] text-left overflow-hidden ${className}`}
+      className={`flex flex-col w-full bg-[#050505]/95 border border-[#1a1a1a] hover:border-[#333333] text-left overflow-hidden ${className}`}
     >
       {/* Pestañas integradas */}
       <div className="flex overflow-x-auto border-b border-[#1a1a1a] hide-scrollbar w-full">
