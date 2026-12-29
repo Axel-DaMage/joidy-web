@@ -7,8 +7,8 @@ import { useI18n } from "@/i18n";
 
 type LocalText = { es: string; en: string };
 
-// Real 1920x1080 captures replace these placeholders post-release; swap the
-// src values only — the manifest is the single source of truth.
+// Real 1920x1080 captures from a seeded Joidy v2.5.0 instance — swap the src
+// values only when refreshing; the manifest is the single source of truth.
 const SHOTS: { src: string; alt: LocalText; caption: LocalText }[] = [
   {
     src: "/screenshots/joidy-shot-01.png",
@@ -37,10 +37,10 @@ const SHOTS: { src: string; alt: LocalText; caption: LocalText }[] = [
   {
     src: "/screenshots/joidy-shot-04.png",
     alt: {
-      es: "Temporizador de enfoque estilo pomodoro",
-      en: "Pomodoro-style focus timer",
+      es: "Analítica de consistencia y XP de Joidy",
+      en: "Joidy consistency and XP analytics",
     },
-    caption: { es: "Enfoque", en: "Focus" },
+    caption: { es: "Analítica", en: "Analytics" },
   },
   {
     src: "/screenshots/joidy-shot-05.png",
@@ -53,10 +53,10 @@ const SHOTS: { src: string; alt: LocalText; caption: LocalText }[] = [
   {
     src: "/screenshots/joidy-shot-06.png",
     alt: {
-      es: "Integración de música con Spotify",
-      en: "Spotify music integration",
+      es: "Rachas diarias de Joidy en tema claro",
+      en: "Joidy daily streaks in light theme",
     },
-    caption: { es: "Música", en: "Music" },
+    caption: { es: "Rachas", en: "Streaks" },
   },
 ];
 
